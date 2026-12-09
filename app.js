@@ -10,7 +10,7 @@
     mistake: { l: 'خطأ', c: 't-mistake' },
     blunder: { l: 'خطأ فادح', c: 't-blunder' }
   };
-  var DEPTH = 14, PLAY_DEPTH = 12;
+  var DEPTH = 14, PLAY_DEPTH = 12, MULTI = 4;
   var PVAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
   var FILES = 'abcdefgh';
   var GLYPH = { wk: '\u2654', wq: '\u2655', wr: '\u2656', wb: '\u2657', wn: '\u2658', wp: '\u2659',
@@ -37,37 +37,46 @@
       if (onLine) onLine(line);
     };
     worker.postMessage('uci');
+    worker.postMessage('setoption name Contempt value 0');
     worker.postMessage('isready');
     return worker;
   }
-  function evalPos(fen, depth) {
+  function evalPos(fen, depth, multi) {
     return new Promise(function (resolve) {
-      var w = engine(), cp = 0, mate = null, best = null, done = false;
+      var w = engine(), cp = 0, mate = null, best = null, done = false, lines = {};
       var timer = setTimeout(function () { finish(); }, 30000);
       function finish() {
         if (done) return; done = true; onLine = null; clearTimeout(timer);
-        resolve({ cp: cp, mate: mate, best: best });
+        var arr = [];
+        for (var k in lines) if (lines.hasOwnProperty(k)) arr.push(lines[k]);
+        resolve({ cp: cp, mate: mate, best: best, lines: arr });
       }
       onLine = function (line) {
-        if (line.indexOf('info') === 0 && line.indexOf(' score ') >= 0) {
-          var m = /score (cp|mate) (-?\d+)/.exec(line);
-          if (m) {
-            if (m[1] === 'cp') { cp = parseInt(m[2], 10); mate = null; }
-            else { mate = parseInt(m[2], 10); cp = 0; }
+        if (line.indexOf('info') === 0 && line.indexOf(' score ') > 0) {
+          var mp = /multipv (\d+)/.exec(line);
+          var idx = mp ? parseInt(mp[1], 10) : 1;
+          var sc = /score (cp|mate) (-?\d+)/.exec(line);
+          if (!sc) return;
+          var pv = / pv (\S+)/.exec(line);
+          var val = parseInt(sc[2], 10);
+          if (idx === 1) {
+            if (sc[1] === 'cp') { cp = val; mate = null; } else { mate = val; cp = 0; }
           }
+          lines[idx] = { idx: idx, cp: sc[1] === 'cp' ? val : null, mate: sc[1] === 'mate' ? val : null, move: pv ? pv[1] : null };
         } else if (line.indexOf('bestmove') === 0) {
           best = line.split(' ')[1];
           finish();
         }
       };
+      w.postMessage('setoption name MultiPV value ' + (multi || 1));
       w.postMessage('position fen ' + fen);
       w.postMessage('go depth ' + depth);
     });
   }
   // one engine, one job at a time: play mode and PGN analysis share a queue
   var chain = Promise.resolve();
-  function evalQ(fen, depth) {
-    var p = chain.then(function () { return evalPos(fen, depth); });
+  function evalQ(fen, depth, multi) {
+    var p = chain.then(function () { return evalPos(fen, depth, multi); });
     chain = p.then(function () { }, function () { });
     return p;
   }
@@ -113,11 +122,38 @@
     } catch (e) { return ''; }
   }
 
+  function lineScore(L) {
+    if (!L) return 0;
+    if (L.mate !== null && L.mate !== undefined) return L.mate > 0 ? 1500 - L.mate * 10 : -1500 - L.mate * 10;
+    return L.cp || 0;
+  }
+  function lineFor(e, uci) {
+    if (!e || !e.lines || !uci) return null;
+    for (var i = 0; i < e.lines.length; i++) {
+      var L = e.lines[i];
+      if (L.move && L.move.slice(0, 4) === uci.slice(0, 4)) return L;
+    }
+    return null;
+  }
+  function bestLine(e) {
+    if (!e || !e.lines) return null;
+    for (var i = 0; i < e.lines.length; i++) if (e.lines[i].idx === 1) return e.lines[i];
+    return null;
+  }
+
   // single-move classifier: used by the board and by the PGN analysis
   function classifyMove(prevFen, newFen, uci, eBefore, eAfter, white) {
-    var cpBefore = scoreCp(eBefore);
-    var cpAfter = -scoreCp(eAfter);
-    var loss = Math.max(0, Math.min(2000, cpBefore - cpAfter));
+    var cpBefore, cpAfter, loss;
+    var played = lineFor(eBefore, uci), bl = bestLine(eBefore);
+    if (played && bl) {
+      cpBefore = lineScore(bl);
+      cpAfter = lineScore(played);
+      loss = Math.max(0, cpBefore - cpAfter);
+    } else {
+      cpBefore = scoreCp(eBefore);
+      cpAfter = -scoreCp(eAfter);
+      loss = Math.max(0, Math.min(2000, cpBefore - cpAfter));
+    }
     var best = eBefore && eBefore.best;
     var tag;
     if (loss < 2) tag = 'best';
@@ -232,7 +268,7 @@
     var evals = [], i = 0;
     function step() {
       if (cancelled || i >= fens.length) return done();
-      evalQ(fens[i], DEPTH).then(function (ev) {
+      evalQ(fens[i], DEPTH, MULTI).then(function (ev) {
         evals.push(ev); i++;
         $('bar-in').style.width = Math.round((i / fens.length) * 100) + '%';
         $('prog-txt').textContent = 'عم نحلّل… ' + i + '/' + fens.length;
@@ -420,7 +456,7 @@
   function evalCurrent() {
     playBusy = true;
     $('evalnum').textContent = '…';
-    return evalQ(pg.fen(), PLAY_DEPTH).then(function (e) {
+    return evalQ(pg.fen(), PLAY_DEPTH, MULTI).then(function (e) {
       curEval = e; playBusy = false; renderPlay();
     });
   }
@@ -439,7 +475,7 @@
       case 'mistake': txt = 'خطأ: خسّرت حوالي ' + row.loss + ' سنتيبون.'; el.className = 'tip bad'; break;
       default: txt = 'خطأ فادح: خسّرت حوالي ' + row.loss + ' سنتيبون.'; el.className = 'tip bad';
     }
-    if (row.loss >= 60 && bestSan) txt += ' الأفضل كان ' + bestSan + '.';
+    if (row.loss >= 60 && bestSan && bestSan !== row.san) txt += ' الأفضل كان ' + bestSan + '.';
     else if (row.tag === 'brilliant') txt += 'كمّل هيك.';
     el.textContent = txt;
   }
@@ -460,9 +496,9 @@
     var uci = from + to + (mv.promotion || '');
     playBusy = true;
     $('tip').textContent = 'عم نحسب التقييم…';
-    evalQ(newFen, PLAY_DEPTH).then(function (eAfter) {
+    evalQ(newFen, PLAY_DEPTH, MULTI).then(function (eAfter) {
       var r = classifyMove(prevFen, newFen, uci, eBefore || { cp: 0, mate: null, best: null }, eAfter, white);
-      row.tag = r.tag; row.loss = r.loss;
+      row.tag = r.tag; row.loss = r.loss; row.cpBefore = r.cpBefore; row.cpAfter = r.cpAfter;
       curEval = eAfter;
       playBusy = false;
       renderPlay();
