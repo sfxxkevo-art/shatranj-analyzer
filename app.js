@@ -10,19 +10,25 @@
     mistake: { l: 'خطأ', c: 't-mistake' },
     blunder: { l: 'خطأ فادح', c: 't-blunder' }
   };
-  var DEPTH = 14;
+  var DEPTH = 14, PLAY_DEPTH = 12;
   var PVAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+  var FILES = 'abcdefgh';
+  var GLYPH = { wk: '\u2654', wq: '\u2655', wr: '\u2656', wb: '\u2657', wn: '\u2658', wp: '\u2659',
+                bk: '\u265A', bq: '\u265B', br: '\u265C', bb: '\u265D', bn: '\u265E', bp: '\u265F' };
 
-  $('tab-cc').onclick = function () { setTab(true); };
-  $('tab-pgn').onclick = function () { setTab(false); };
-  function setTab(cc) {
-    $('tab-cc').classList.toggle('on', cc);
-    $('tab-pgn').classList.toggle('on', !cc);
-    $('pane-cc').classList.toggle('hide', !cc);
-    $('pane-pgn').classList.toggle('hide', cc);
+  // ---------- tabs ----------
+  function setTab(name) {
+    [['play', $('tab-play')], ['pgn', $('tab-pgn')], ['cc', $('tab-cc')]].forEach(function (p) {
+      p[1].classList.toggle('on', p[0] === name);
+      $('pane-' + p[0]).classList.toggle('hide', p[0] !== name);
+    });
   }
+  $('tab-play').onclick = function () { setTab('play'); };
+  $('tab-pgn').onclick = function () { setTab('pgn'); };
+  $('tab-cc').onclick = function () { setTab('cc'); };
 
-  var worker = null, onLine = null, cancelled = false;
+  // ---------- engine ----------
+  var worker = null, onLine = null;
   function engine() {
     if (worker) return worker;
     worker = new Worker('stockfish.wasm.js');
@@ -37,7 +43,7 @@
   function evalPos(fen, depth) {
     return new Promise(function (resolve) {
       var w = engine(), cp = 0, mate = null, best = null, done = false;
-      var timer = setTimeout(function () { finish(); }, 25000);
+      var timer = setTimeout(function () { finish(); }, 30000);
       function finish() {
         if (done) return; done = true; onLine = null; clearTimeout(timer);
         resolve({ cp: cp, mate: mate, best: best });
@@ -58,7 +64,15 @@
       w.postMessage('go depth ' + depth);
     });
   }
+  // one engine, one job at a time: play mode and PGN analysis share a queue
+  var chain = Promise.resolve();
+  function evalQ(fen, depth) {
+    var p = chain.then(function () { return evalPos(fen, depth); });
+    chain = p.then(function () { }, function () { });
+    return p;
+  }
 
+  // ---------- shared eval helpers ----------
   function scoreCp(e) {
     if (!e) return 0;
     if (e.mate !== null && e.mate !== undefined) return e.mate > 0 ? 1500 - e.mate * 10 : -1500 - e.mate * 10;
@@ -90,41 +104,54 @@
     var a = 103.1668 * Math.exp(-0.04354 * (wb - wa)) - 3.1669;
     return Math.max(0, Math.min(100, a));
   }
+  function sanOf(fen, uci) {
+    if (!uci || uci.length < 4) return '';
+    try {
+      var c = new Chess(fen);
+      var m = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || 'q' });
+      return m ? m.san : '';
+    } catch (e) { return ''; }
+  }
+
+  // single-move classifier: used by the board and by the PGN analysis
+  function classifyMove(prevFen, newFen, uci, eBefore, eAfter, white) {
+    var cpBefore = scoreCp(eBefore);
+    var cpAfter = -scoreCp(eAfter);
+    var loss = Math.max(0, Math.min(2000, cpBefore - cpAfter));
+    var best = eBefore && eBefore.best;
+    var tag;
+    if (loss < 2) tag = 'best';
+    else if (loss < 15) tag = 'excellent';
+    else if (loss < 60) tag = 'good';
+    else if (loss < 120) tag = 'inaccuracy';
+    else if (loss < 300) tag = 'mistake';
+    else tag = 'blunder';
+    if (best && uci === best && loss < 60) tag = 'best';
+    if (loss <= 30 && cpAfter >= -50 && cpBefore <= 600) {
+      var m1 = matCount(newFen);
+      var mine1 = white ? m1.w : m1.b;
+      var reply = eAfter && eAfter.best, lost = 0;
+      if (reply && reply.length >= 4) {
+        try {
+          var cc = new Chess(newFen);
+          var mv = cc.move({ from: reply.slice(0, 2), to: reply.slice(2, 4), promotion: reply[4] || 'q' });
+          if (mv) {
+            var m2 = matCount(cc.fen());
+            lost = mine1 - (white ? m2.w : m2.b);
+          }
+        } catch (err) { }
+      }
+      if (lost >= 2 && pieceValue(prevFen, uci) >= 3) tag = 'brilliant';
+    }
+    return { tag: tag, loss: Math.round(loss), cpBefore: cpBefore, cpAfter: cpAfter };
+  }
 
   function classify(fens, ucis, evals) {
     var rows = [];
     for (var i = 0; i < ucis.length; i++) {
-      var e0 = evals[i], e1 = evals[i + 1];
       var white = (i % 2 === 0);
-      var cpBefore = scoreCp(e0);
-      var cpAfter = -scoreCp(e1);
-      var loss = Math.max(0, Math.min(2000, cpBefore - cpAfter));
-      var best = e0 && e0.best;
-      var tag;
-      if (loss < 2) tag = 'best';
-      else if (loss < 15) tag = 'excellent';
-      else if (loss < 60) tag = 'good';
-      else if (loss < 120) tag = 'inaccuracy';
-      else if (loss < 300) tag = 'mistake';
-      else tag = 'blunder';
-      if (best && ucis[i] === best && loss < 50) tag = 'best';
-      if (loss <= 30 && cpAfter >= -50 && cpBefore <= 600) {
-        var m1 = matCount(fens[i + 1]);
-        var mine1 = white ? m1.w : m1.b;
-        var reply = e1 && e1.best, lost = 0;
-        if (reply && reply.length >= 4) {
-          try {
-            var cc = new Chess(fens[i + 1]);
-            var mv = cc.move({ from: reply.slice(0, 2), to: reply.slice(2, 4), promotion: reply[4] || 'q' });
-            if (mv) {
-              var m2 = matCount(cc.fen());
-              lost = mine1 - (white ? m2.w : m2.b);
-            }
-          } catch (err) { }
-        }
-        if (lost >= 2 && pieceValue(fens[i], ucis[i]) >= 3) tag = 'brilliant';
-      }
-      rows.push({ ply: i + 1, uci: ucis[i], tag: tag, loss: Math.round(loss), cpBefore: cpBefore, cpAfter: cpAfter, white: white });
+      var r = classifyMove(fens[i], fens[i + 1], ucis[i], evals[i], evals[i + 1], white);
+      rows.push({ ply: i + 1, uci: ucis[i], tag: r.tag, loss: r.loss, cpBefore: r.cpBefore, cpAfter: r.cpAfter, white: white });
     }
     return rows;
   }
@@ -136,6 +163,7 @@
     return sum / sel.length;
   }
 
+  // ---------- PGN / chess.com analysis ----------
   $('btn-fetch').onclick = function () {
     var u = $('user').value.trim().toLowerCase();
     if (!u) { $('cc-msg').textContent = 'اكتب اسم المستخدم أول.'; return; }
@@ -181,7 +209,7 @@
   };
   $('btn-stop').onclick = function () { cancelled = true; $('prog-txt').textContent = 'عم نوقف…'; };
 
-  var running = false, lastEvals = [];
+  var running = false, lastEvals = [], cancelled = false;
   function start(pgn) {
     if (running) return;
     var c = new Chess();
@@ -204,7 +232,7 @@
     var evals = [], i = 0;
     function step() {
       if (cancelled || i >= fens.length) return done();
-      evalPos(fens[i], DEPTH).then(function (ev) {
+      evalQ(fens[i], DEPTH).then(function (ev) {
         evals.push(ev); i++;
         $('bar-in').style.width = Math.round((i / fens.length) * 100) + '%';
         $('prog-txt').textContent = 'عم نحلّل… ' + i + '/' + fens.length;
@@ -284,4 +312,215 @@
     g.strokeStyle = '#8fb6ff'; g.lineWidth = 2; g.stroke();
   }
   window.addEventListener('resize', function () { if (lastEvals.length > 1) drawGraph(lastEvals); });
+
+  // ---------- play mode ----------
+  var pg = new Chess();
+  var sel = null, targets = null, flip = false, playRows = [], curEval = null;
+  var arrowOn = false, lastMove = null, playBusy = true;
+
+  function renderBoard() {
+    var board = $('board');
+    board.innerHTML = '';
+    var ranks = flip ? [1, 2, 3, 4, 5, 6, 7, 8] : [8, 7, 6, 5, 4, 3, 2, 1];
+    var files = flip ? [7, 6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6, 7];
+    ranks.forEach(function (rank) {
+      files.forEach(function (fi) {
+        var sq = FILES[fi] + rank;
+        var d = document.createElement('div');
+        d.className = 'sq ' + ((fi + rank) % 2 === 1 ? 'dark' : 'light');
+        d.setAttribute('data-sq', sq);
+        var p = pg.get(sq);
+        if (p) {
+          var s = document.createElement('span');
+          s.className = 'pc ' + p.color;
+          s.textContent = GLYPH[p.color + p.type];
+          d.appendChild(s);
+        }
+        if (lastMove && (sq === lastMove.from || sq === lastMove.to)) d.classList.add('last');
+        if (sel === sq) d.classList.add('sel');
+        if (targets && targets.indexOf(sq) >= 0) {
+          d.classList.add('tgt');
+          if (pg.get(sq)) d.classList.add('cap');
+        }
+        board.appendChild(d);
+      });
+    });
+    renderArrow();
+  }
+
+  function sqToXY(sq) {
+    var fi = FILES.indexOf(sq[0]), rank = parseInt(sq[1], 10);
+    var col = flip ? 7 - fi : fi;
+    var row = flip ? rank - 1 : 8 - rank;
+    return { x: col + 0.5, y: row + 0.5 };
+  }
+  function renderArrow() {
+    var svg = $('arrow'), ns = 'http://www.w3.org/2000/svg';
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    if (!arrowOn || !curEval || !curEval.best || curEval.best.length < 4) return;
+    var a = sqToXY(curEval.best.slice(0, 2)), b = sqToXY(curEval.best.slice(2, 4));
+    var ang = Math.atan2(b.y - a.y, b.x - a.x);
+    var L = 0.34, W = 0.16;
+    var bx = b.x - Math.cos(ang) * L, by = b.y - Math.sin(ang) * L;
+    var ln = document.createElementNS(ns, 'line');
+    ln.setAttribute('x1', a.x); ln.setAttribute('y1', a.y);
+    ln.setAttribute('x2', bx); ln.setAttribute('y2', by);
+    ln.setAttribute('stroke', '#f2c14e'); ln.setAttribute('stroke-width', '0.13');
+    ln.setAttribute('stroke-linecap', 'round');
+    svg.appendChild(ln);
+    var px = Math.sin(ang) * W, py = -Math.cos(ang) * W;
+    var poly = document.createElementNS(ns, 'polygon');
+    poly.setAttribute('points', [b.x, b.y, bx + px, by + py, bx - px, by - py].join(' '));
+    poly.setAttribute('fill', '#f2c14e');
+    svg.appendChild(poly);
+  }
+
+  function evalNum() {
+    if (!curEval) return '…';
+    if (curEval.mate !== null && curEval.mate !== undefined) {
+      var m = curEval.mate;
+      var wm = pg.turn() === 'w' ? m : -m;
+      return 'M' + Math.abs(wm);
+    }
+    var cp = scoreCp(curEval);
+    var white = pg.turn() === 'w' ? cp : -cp;
+    return (white > 0 ? '+' : '') + (white / 100).toFixed(1);
+  }
+
+  function pcell(r) {
+    if (!r) return '<div class="mv"></div>';
+    var b = r.tag ? '<span class="badge ' + TAGS[r.tag].c + '">' + TAGS[r.tag].l + '</span>' : '';
+    return '<div class="mv"><span class="san" dir="ltr">' + esc(r.san) + '</span>' + b + '</div>';
+  }
+
+  function renderPlay() {
+    var turnTxt = pg.turn() === 'w' ? 'دور الأبيض' : 'دور الأسود';
+    if (pg.in_checkmate()) turnTxt = 'كش مات — خلصت';
+    else if (pg.in_draw()) turnTxt = 'تعادل';
+    else if (pg.in_check()) turnTxt += ' — كش';
+    $('turn').textContent = turnTxt;
+    $('evalnum').textContent = evalNum();
+    var wRows = playRows.filter(function (r) { return r.white && r.tag; });
+    var bRows = playRows.filter(function (r) { return !r.white && r.tag; });
+    var html = '';
+    if (wRows.length) html += '<span class="chip">دقة الأبيض: ' + accuracy(wRows, true).toFixed(1) + '</span>';
+    if (bRows.length) html += '<span class="chip">دقة الأسود: ' + accuracy(bRows, false).toFixed(1) + '</span>';
+    $('pacc').innerHTML = html;
+    var box = $('playlog');
+    box.innerHTML = '';
+    for (var i = 0; i < playRows.length; i += 2) {
+      var row = document.createElement('div');
+      row.className = 'mrow';
+      row.innerHTML = '<div class="no">' + (i / 2 + 1) + '.</div>' + pcell(playRows[i]) + pcell(playRows[i + 1]);
+      box.appendChild(row);
+    }
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function evalCurrent() {
+    playBusy = true;
+    $('evalnum').textContent = '…';
+    return evalQ(pg.fen(), PLAY_DEPTH).then(function (e) {
+      curEval = e; playBusy = false; renderPlay();
+    });
+  }
+
+  function showTip(prevFen, row, eBefore) {
+    var el = $('tip');
+    el.className = 'tip';
+    var bestSan = sanOf(prevFen, eBefore && eBefore.best);
+    var txt;
+    switch (row.tag) {
+      case 'brilliant': txt = 'بريليانت! تضحية صح. '; el.className = 'tip good'; break;
+      case 'best': txt = 'أفضل نقلة ممكنة.'; el.className = 'tip good'; break;
+      case 'excellent': txt = 'نقلة ممتازة.'; el.className = 'tip good'; break;
+      case 'good': txt = 'نقلة جيدة.'; break;
+      case 'inaccuracy': txt = 'دقة ناقصة: خسّرت حوالي ' + row.loss + ' سنتيبون.'; break;
+      case 'mistake': txt = 'خطأ: خسّرت حوالي ' + row.loss + ' سنتيبون.'; el.className = 'tip bad'; break;
+      default: txt = 'خطأ فادح: خسّرت حوالي ' + row.loss + ' سنتيبون.'; el.className = 'tip bad';
+    }
+    if (row.loss >= 60 && bestSan) txt += ' الأفضل كان ' + bestSan + '.';
+    else if (row.tag === 'brilliant') txt += 'كمّل هيك.';
+    el.textContent = txt;
+  }
+
+  function doMove(from, to) {
+    var prevFen = pg.fen();
+    var white = pg.turn() === 'w';
+    var mv;
+    try { mv = pg.move({ from: from, to: to, promotion: 'q' }); } catch (e) { mv = null; }
+    if (!mv) { sel = null; targets = null; renderBoard(); return; }
+    sel = null; targets = null; arrowOn = false;
+    lastMove = { from: from, to: to };
+    var row = { san: mv.san, white: white, tag: null, loss: 0, from: from, to: to };
+    playRows.push(row);
+    renderBoard(); renderPlay();
+    var eBefore = curEval;
+    var newFen = pg.fen();
+    var uci = from + to + (mv.promotion || '');
+    playBusy = true;
+    $('tip').textContent = 'عم نحسب التقييم…';
+    evalQ(newFen, PLAY_DEPTH).then(function (eAfter) {
+      var r = classifyMove(prevFen, newFen, uci, eBefore || { cp: 0, mate: null, best: null }, eAfter, white);
+      row.tag = r.tag; row.loss = r.loss;
+      curEval = eAfter;
+      playBusy = false;
+      renderPlay();
+      if (eBefore) showTip(prevFen, row, eBefore);
+      else $('tip').textContent = 'التقييم كان لسا عم يجهز، النقلة ما انصنّفت.';
+    });
+  }
+
+  $('board').addEventListener('click', function (ev) {
+    var t = ev.target.closest ? ev.target.closest('.sq') : null;
+    if (!t) return;
+    var sq = t.getAttribute('data-sq');
+    if (playBusy) { $('tip').textContent = 'استنى ثانية، عم نحسب.'; return; }
+    if (sel) {
+      if (targets && targets.indexOf(sq) >= 0) { doMove(sel, sq); return; }
+      if (sq === sel) { sel = null; targets = null; renderBoard(); return; }
+    }
+    var p = pg.get(sq);
+    if (p && p.color === pg.turn()) {
+      sel = sq;
+      targets = pg.moves({ square: sq, verbose: true }).map(function (m) { return m.to; });
+    } else {
+      sel = null; targets = null;
+    }
+    renderBoard();
+  });
+
+  $('btn-hint').onclick = function () {
+    if (!curEval) return;
+    arrowOn = !arrowOn;
+    renderArrow();
+    if (arrowOn) {
+      var s = sanOf(pg.fen(), curEval.best);
+      if (s) $('tip').textContent = 'أفضل نقلة هلق: ' + s;
+    }
+  };
+  $('btn-undo').onclick = function () {
+    if (playBusy) return;
+    var m = pg.undo();
+    if (!m) return;
+    playRows.pop();
+    lastMove = playRows.length ? { from: playRows[playRows.length - 1].from, to: playRows[playRows.length - 1].to } : null;
+    sel = null; targets = null; arrowOn = false;
+    $('tip').textContent = 'رجعت نقلة.';
+    renderBoard(); renderPlay();
+    evalCurrent();
+  };
+  $('btn-flip').onclick = function () { flip = !flip; renderBoard(); };
+  $('btn-new').onclick = function () {
+    if (playBusy) return;
+    pg = new Chess();
+    playRows = []; sel = null; targets = null; arrowOn = false; lastMove = null; curEval = null;
+    $('tip').textContent = 'لعبة جديدة. دور الأبيض.';
+    renderBoard(); renderPlay();
+    evalCurrent();
+  };
+
+  renderBoard();
+  renderPlay();
+  evalCurrent();
 })();
