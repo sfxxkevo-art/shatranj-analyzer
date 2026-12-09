@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>تحليل الشطرنج</title>
 <meta name="description" content="تحليل مباريات الشطرنج من chess.com أو PGN: تصنيف كل نقلة ونسبة دقة ورسم تقييم، كله داخل جوالك.">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <header class="top">
@@ -15,11 +15,33 @@
 
 <main>
   <div class="tabs">
-    <button id="tab-cc" class="tab on">من chess.com</button>
+    <button id="tab-play" class="tab on">العب</button>
     <button id="tab-pgn" class="tab">لصق PGN</button>
+    <button id="tab-cc" class="tab">من chess.com</button>
   </div>
 
-  <section id="pane-cc" class="pane">
+  <section id="pane-play" class="pane">
+    <div class="boardwrap">
+      <div id="board" class="board"></div>
+      <svg id="arrow" class="arrow" viewBox="0 0 8 8" preserveAspectRatio="none"></svg>
+    </div>
+    <div class="turnbar">
+      <span id="turn" class="turn">دور الأبيض</span>
+      <span id="evalnum" class="evalnum">0.0</span>
+    </div>
+    <div class="brow">
+      <button id="btn-hint" class="primary">أفضل نقلة</button>
+      <button id="btn-undo" class="ghost">تراجع</button>
+      <button id="btn-flip" class="ghost">اقلب</button>
+      <button id="btn-new" class="ghost">لعبة جديدة</button>
+    </div>
+    <p id="tip" class="tip">اختار قطعة وانقر على المربع اللي بدك تحرّكها إله.</p>
+    <div id="pacc" class="summary"></div>
+    <h2 class="h2">نقلات اللعبة</h2>
+    <div id="playlog" class="moves playlog"></div>
+  </section>
+
+  <section id="pane-cc" class="pane hide">
     <label class="lbl" for="user">اسم المستخدم في chess.com</label>
     <div class="row">
       <input id="user" type="text" dir="ltr" placeholder="username" autocomplete="off" spellcheck="false">
@@ -57,10 +79,10 @@
 </main>
 
 <footer class="foot">
-  <p>المحرك: Stockfish 10 (WASM) يشتغل محلياً في المتصفح. تصنيف «بريليانت» حكم تقديري وقد يختلف عن chess.com.</p>
+  <p>المحرك: Stockfish 10 (WASM) يشتغل محلياً في المتصفح. تصنيف «بريليانت» حكم تقديري وقد يختلف عن chess.com. الترقية تلقائياً لوزير.</p>
 </footer>
 
 <script src="chess.js"></script>
-<script src="app.js?v=2"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>
