@@ -10,7 +10,7 @@
     mistake: { l: 'خطأ', c: 't-mistake' },
     blunder: { l: 'خطأ فادح', c: 't-blunder' }
   };
-  var DEPTH = 12;
+  var DEPTH = 14;
   var PVAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 
   $('tab-cc').onclick = function () { setTab(true); };
@@ -102,10 +102,10 @@
       var best = e0 && e0.best;
       var tag;
       if (loss < 2) tag = 'best';
-      else if (loss < 10) tag = 'excellent';
-      else if (loss < 50) tag = 'good';
-      else if (loss < 100) tag = 'inaccuracy';
-      else if (loss < 250) tag = 'mistake';
+      else if (loss < 15) tag = 'excellent';
+      else if (loss < 60) tag = 'good';
+      else if (loss < 120) tag = 'inaccuracy';
+      else if (loss < 300) tag = 'mistake';
       else tag = 'blunder';
       if (best && ucis[i] === best && loss < 50) tag = 'best';
       if (loss <= 30 && cpAfter >= -50 && cpBefore <= 600) {
@@ -168,7 +168,7 @@
         });
       })
       .catch(function (e) {
-        $('cc-msg').textContent = 'ما قدرنا نجيب المباريات (' + e.message + '). جرّب تلصق الـPGN يدوي.';
+        $('cc-msg').textContent = 'ما قدرنا نجيب من chess.com مباشرة. الموقع ما يسمح للمتصفح يجيب المباريات (CORS). افتح المباراة عندك، Share ثم PGN، والصقها بالتبويب التاني.';
       })
       .then(function () { $('btn-fetch').disabled = false; });
   };
