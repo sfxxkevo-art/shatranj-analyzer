@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>تحليل الشطرنج</title>
+<meta name="description" content="تحليل مباريات الشطرنج من chess.com أو PGN: تصنيف كل نقلة ونسبة دقة ورسم تقييم، كله داخل جوالك.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1>تحليل الشطرنج</h1>
+  <p class="sub">حلّل أي مباراة: تصنيف كل نقلة، نسبة دقة لكل لاعب، ورسم تقييم. المحرك يشتغل داخل جهازك.</p>
+</header>
+
+<main>
+  <div class="tabs">
+    <button id="tab-cc" class="tab on">من chess.com</button>
+    <button id="tab-pgn" class="tab">لصق PGN</button>
+  </div>
+
+  <section id="pane-cc" class="pane">
+    <label class="lbl" for="user">اسم المستخدم في chess.com</label>
+    <div class="row">
+      <input id="user" type="text" dir="ltr" placeholder="username" autocomplete="off" spellcheck="false">
+      <button id="btn-fetch" class="primary">جيب المباريات</button>
+    </div>
+    <p id="cc-msg" class="msg"></p>
+    <div id="games" class="games"></div>
+  </section>
+
+  <section id="pane-pgn" class="pane hide">
+    <label class="lbl" for="pgn">الصق نص المباراة (PGN)</label>
+    <textarea id="pgn" rows="7" dir="ltr" placeholder="[Event ...] 1. e4 e5 2. Nf3 ..."></textarea>
+    <div class="row"><button id="btn-pgn" class="primary">حلّل المباراة</button></div>
+    <p id="pgn-msg" class="msg"></p>
+  </section>
+
+  <section id="prog" class="prog hide">
+    <div class="bar"><div id="bar-in" class="bar-in"></div></div>
+    <div class="prog-row">
+      <span id="prog-txt">عم نحلّل…</span>
+      <button id="btn-stop" class="ghost">إيقاف</button>
+    </div>
+  </section>
+
+  <section id="res" class="res hide">
+    <div class="cards">
+      <div class="card"><div class="pname" id="name-w">الأبيض</div><div class="acc" id="acc-w">—</div><div class="acc-l">دقة</div></div>
+      <div class="card"><div class="pname" id="name-b">الأسود</div><div class="acc" id="acc-b">—</div><div class="acc-l">دقة</div></div>
+    </div>
+    <div class="graph"><canvas id="eval" height="180"></canvas></div>
+    <div id="summary" class="summary"></div>
+    <h2 class="h2">النقلات</h2>
+    <div id="moves" class="moves"></div>
+  </section>
+</main>
+
+<footer class="foot">
+  <p>المحرك: Stockfish 10 (WASM) يشتغل محلياً في المتصفح. تصنيف «بريليانت» حكم تقديري وقد يختلف عن chess.com.</p>
+</footer>
+
+<script src="chess.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
