@@ -10,14 +10,15 @@ Files shipped in this repository for the engine the site runs today:
 | file | sha256 |
 | --- | --- |
 | `1-sf19.wasm` | `ee4f115bdb2d32cadf96cada104a05b5ec257d7ad6f57582190b49bc71f096de` |
-| `sf19.js` | `6f7c40772844e995acacde42c387d6f07c86e0a1d017d28ec897d688363c6b37` |
+| `1-sf19.js` | `ccb130d7ff29408531c47d859a49f91d59d4f482d05a53eb1a3231a4f624c91a` |
 
 - Build: **stockfish.js 19.0.1**, "lite, single-threaded" (`stockfish-19-lite-single.js`
   + `.wasm`, 28,220 + 1,845,971 bytes), from
   <https://github.com/nmrugg/stockfish.js/releases/tag/v19.0.1>.
-- `sf19.js` is that loader byte-for-byte except one string: the wasm filename
-  (`stockfish.wasm` -> `1-sf19.wasm`), because the file was uploaded through
-  GitHub's web uploader which prefixed the name. The wasm binary is unmodified.
+- Both files are the upstream release **unmodified**. The `1-` prefix comes from
+  GitHub's web uploader, which numbers uploaded files; the loader derives the wasm
+  filename from its own script name (`1-sf19.js` -> `1-sf19.wasm`), so the pair works
+  as-is.
 - Engine: Stockfish 19 (NNUE, lite network), GPL-3.0. Upstream source:
   <https://github.com/official-stockfish/Stockfish> and the loader project
   <https://github.com/nmrugg/stockfish.js>. Licence text in [`LICENSE`](LICENSE).
