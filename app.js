@@ -317,6 +317,7 @@
       if (evals.length < 2) return;
       var rf = fens.slice(0, evals.length), ru = ucis.slice(0, evals.length - 1);
       var rows = classify(rf, ru, evals);
+      try { window.__dbg = { rows: rows, evals: evals, fens: rf, ucis: ru }; } catch (e) { }
       render(h, rows, evals, moves, rf, ru);
     }
     step();
