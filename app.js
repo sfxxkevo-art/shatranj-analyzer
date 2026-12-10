@@ -566,7 +566,17 @@
     priorityIdx = 0;
     step();
     function step() {
-      if (!rev.fens || sweepIdx >= rev.fens.length) { sweeping = false; updateSweepUI(); return; }
+      if (!rev.fens || sweepIdx >= rev.fens.length) {
+        for (var j = 0; j < rev.rows.length; j++) {
+          var rw = rev.rows[j];
+          if (rw.deep || !rev.evals[j] || !rev.evals[j + 1]) continue;
+          var rr = classifyMove(rev.fens[j], rev.fens[j + 1], rev.ucis[j], rev.evals[j], rev.evals[j + 1], rw.white);
+          rw.tag = rr.tag; rw.loss = rr.loss; rw.deep = true;
+        }
+        sweeping = false;
+        repaintAll();
+        return;
+      }
       var i = sweepIdx;
       if (priorityIdx > 0 && !(rev.rows[priorityIdx - 1] || {}).deep) i = priorityIdx - 1;
       evalDeep(rev.fens[i], DEEP_DEPTH, MULTI).then(function (ev) {
