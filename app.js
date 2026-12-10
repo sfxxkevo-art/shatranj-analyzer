@@ -936,8 +936,19 @@
 
   function revMove(from, to) {
     if (!vg) return;
+    var pcs = null;
+    try { pcs = vg.get(from); } catch (e) { pcs = null; }
+    if (pcs && pcs.type === 'p' && (to.charAt(1) === '8' || to.charAt(1) === '1')) {
+      promoPicker(pcs.color, function (t) { if (t) revPlay(from, to, t); });
+      return;
+    }
+    revPlay(from, to, 'q');
+  }
+
+  function revPlay(from, to, promo) {
+    if (!vg) return;
     var mv;
-    try { mv = vg.move({ from: from, to: to, promotion: 'q' }); } catch (e) { mv = null; }
+    try { mv = vg.move({ from: from, to: to, promotion: promo || 'q' }); } catch (e) { mv = null; }
     if (!mv) { vSel = null; vTargets = null; paintBoardEl($('rboard'), vg, null); return; }
     var uci = from + to;
     vSel = null; vTargets = null;
