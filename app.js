@@ -200,7 +200,8 @@
         if (eLines[li].idx === 2) L2 = eLines[li];
       }
       if (L1 && L2) gap = lineScore(L1) - lineScore(L2);
-      if (sacrificed >= 150 && !recoverable && gap >= 100) tag = 'brilliant';
+      // NOTE: matCount/PVAL are in pawns (queen = 9), so the sacrifice threshold is 1.5 pawns, not 150
+      if (sacrificed >= 1.5 && !recoverable && gap >= 100) tag = 'brilliant';
     }
     return { tag: tag, loss: Math.round(loss), cpBefore: cpBefore, cpAfter: cpAfter };
   }
@@ -317,7 +318,6 @@
       if (evals.length < 2) return;
       var rf = fens.slice(0, evals.length), ru = ucis.slice(0, evals.length - 1);
       var rows = classify(rf, ru, evals);
-      try { window.__dbg = { rows: rows, evals: evals, fens: rf, ucis: ru }; } catch (e) { }
       render(h, rows, evals, moves, rf, ru);
     }
     step();
