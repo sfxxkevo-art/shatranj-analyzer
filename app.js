@@ -36,7 +36,7 @@
   var worker = null, onLine = null;
   function engine() {
     if (worker) return worker;
-    worker = new Worker('sf19.js');
+    worker = new Worker('1-sf19.js');
     worker.onmessage = function (e) {
       var line = typeof e.data === 'string' ? e.data : (e.data && e.data.data) || '';
       if (onLine) onLine(line);
