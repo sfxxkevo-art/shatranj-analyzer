@@ -3,14 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>تحليل الشطرنج</title>
+<title>chess.RA analysis — تحليل الشطرنج</title>
 <meta name="description" content="تحليل مباريات الشطرنج من نص PGN: تصنيف كل نقلة ونسبة دقة ورسم تقييم، كله داخل جوالك.">
-<link rel="stylesheet" href="style.css?v=15">
+<meta name="theme-color" content="#0f1420">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
 <header class="top">
-  <h1>تحليل الشطرنج</h1>
-  <p class="sub">حلّل أي مباراة: تصنيف كل نقلة، نسبة دقة لكل لاعب، ورسم تقييم. المحرك يشتغل داخل جهازك.</p>
+  <h1>chess.RA analysis</h1>
+  <p class="brand">تحليل الشطرنج بالعربي — المحرك داخل جوالك</p>
+  <p class="sub">حلّل أي مباراة: تصنيف كل نقلة، دقة لكل لاعب، رسم تقييم، افتتاحية، وأهم اللحظات. المحرك يشتغل داخل جهازك.</p>
 </header>
 
 <main>
@@ -72,6 +75,7 @@
         <button id="r-last" class="ghost">⏭</button>
       </div>
       <p id="rtip" class="tip">—</p>
+      <p id="ropen" class="ropen hide"></p>
     </div>
     <div class="cards">
       <div class="card"><div class="pname" id="name-w">الأبيض</div><div class="acc" id="acc-w">—</div><div class="acc-l">دقة</div></div>
@@ -79,6 +83,11 @@
     </div>
     <div class="graph"><canvas id="eval" height="180"></canvas></div>
     <div id="summary" class="summary"></div>
+    <div class="row2">
+      <button id="btn-copy" class="ghost">نسخ التقرير</button>
+      <button id="btn-share" class="ghost">مشاركة</button>
+    </div>
+    <div id="report" class="report"></div>
     <h2 class="h2">النقلات</h2>
     <div id="moves" class="moves"></div>
   </section>
@@ -91,6 +100,6 @@
 </footer>
 
 <script src="chess.js"></script>
-<script src="app.js?v=15"></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>
