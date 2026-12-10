@@ -15,7 +15,7 @@
     brilliant: ['!!', 'br'], best: ['\u2605', 'best'], excellent: ['\u2713', 'ex'],
     good: ['\u2022', 'good'], inaccuracy: ['?!', 'inacc'], mistake: ['?', 'mist'], blunder: ['??', 'blund']
   };
-  var DEPTH = 9, DEEP_DEPTH = 14, PLAY_DEPTH = 10, MULTI = 2;
+  var DEPTH = 9, DEEP_DEPTH = 12, PLAY_DEPTH = 10, MULTI = 2;
   var PVAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
   var FILES = 'abcdefgh';
   var GLYPH = { wk: '\u2654', wq: '\u2655', wr: '\u2656', wb: '\u2657', wn: '\u2658', wp: '\u2659',
@@ -404,7 +404,7 @@
         if (!counts[t]) return;
         sum += '<span class="chip ' + TAGS[t].c + '">' + TAGS[t].l + ': ' + counts[t] + '</span>';
       });
-      $('summary').innerHTML = sum + '<span class="chip">تصنيف سريع — انقر أي نقلة لتحليلها بعمق أكبر</span>';
+      $('summary').innerHTML = sum;
       var box = $('moves');
       box.innerHTML = '';
       for (var k = 0; k < rows.length; k += 2) {
@@ -446,6 +446,7 @@
       $('ropen').classList.toggle('hide', !openingName(moves));
       buildReport();
       revGo(0);
+      sweep();
     }
     step();
   }
@@ -480,7 +481,7 @@
     if (!r) return '<div class="mv"></div>';
     var t = TAGS[r.tag];
     return '<div class="mv" data-ply="' + r.ply + '"><span class="san" dir="ltr">' + esc(m ? m.san : r.uci) + '</span>' +
-      '<span class="badge ' + t.c + '">' + t.l + '</span></div>';
+      '<span class="badge ' + t.c + (r.deep ? '' : ' prov') + '">' + t.l + '</span></div>';
   }
 
   function drawGraph(evals) {
@@ -528,30 +529,62 @@
   // ---------- game review (PGN analysis board) ----------
   var rev = { fens: [], ucis: [], rows: [], evals: [], moves: [], idx: 0 };
 
-  var deepTimer = null, deepWant = 0, deepRunning = false, paintFn = null;
+  var paintFn = null, sweepIdx = 0, sweeping = false, priorityIdx = 0, sweepTotal = 0;
+
+  function updateSweepUI() {
+    var el = $('sweep');
+    if (!el) return;
+    var doneN = 0;
+    for (var i = 0; i < rev.rows.length; i++) if (rev.rows[i].deep) doneN++;
+    sweepTotal = rev.rows.length;
+    if (doneN >= sweepTotal) {
+      el.className = 'sweep done';
+      el.textContent = 'التقرير كامل — كل النقلات محسوبة بعمق ' + DEEP_DEPTH;
+    } else {
+      el.className = 'sweep';
+      el.textContent = 'عم نعمّق النقلات… ' + doneN + '/' + sweepTotal + ' (الشارات الباهتة لسا تقريبية)';
+    }
+  }
+
+  function repaintAll() {
+    try { if (paintFn) paintFn(); buildReport(); } catch (e) { }
+    updateSweepUI();
+    if (rev.idx >= 0 && rev.fens && rev.fens.length) revGo(rev.idx);
+  }
+
   function deepen(idx) {
     if (!idx || idx <= 0) return;
     var row = rev.rows[idx - 1];
     if (!row || row.deep) return;
-    deepWant = idx;
-    if (deepTimer) clearTimeout(deepTimer);
-    deepTimer = setTimeout(runDeep, 450);
+    priorityIdx = idx;
   }
-  function runDeep() {
-    var idx = deepWant, k = idx - 1;
-    if (!rev.ucis || k < 0 || k >= rev.ucis.length) return;
-    var row = rev.rows[k];
-    if (!row || row.deep || deepRunning) return;
-    deepRunning = true;
-    evalDeep(rev.fens[k], DEEP_DEPTH, MULTI).then(function (eb) {
-      return evalDeep(rev.fens[k + 1], DEEP_DEPTH, MULTI).then(function (ea) {
-        var r = classifyMove(rev.fens[k], rev.fens[k + 1], rev.ucis[k], eb, ea, row.white);
-        row.tag = r.tag; row.loss = r.loss; row.deep = true;
-        deepRunning = false;
-        try { if (paintFn) paintFn(); buildReport(); } catch (e) { }
-        if (rev.idx === idx) revGo(idx);
-      });
-    }).catch(function () { deepRunning = false; });
+
+  function sweep() {
+    if (sweeping) return;
+    sweeping = true;
+    sweepIdx = 0;
+    priorityIdx = 0;
+    step();
+    function step() {
+      if (!rev.fens || sweepIdx >= rev.fens.length) { sweeping = false; updateSweepUI(); return; }
+      var i = sweepIdx;
+      if (priorityIdx > 0 && !(rev.rows[priorityIdx - 1] || {}).deep) i = priorityIdx - 1;
+      evalDeep(rev.fens[i], DEEP_DEPTH, MULTI).then(function (ev) {
+        rev.evals[i] = ev;
+        if (i >= 1) {
+          var k = i - 1, row = rev.rows[k];
+          if (row) {
+            var r = classifyMove(rev.fens[k], rev.fens[k + 1], rev.ucis[k], rev.evals[k], ev, row.white);
+            row.tag = r.tag; row.loss = r.loss; row.deep = true;
+          }
+        }
+        if (i === priorityIdx - 1) priorityIdx = 0;
+        if (i === sweepIdx) sweepIdx++;
+        updateSweepUI();
+        if (i % 2 === 0 || i === priorityIdx - 1) repaintAll();
+        setTimeout(step, 0);
+      }).catch(function () { sweeping = false; });
+    }
   }
 
   function revGo(i) {
