@@ -83,6 +83,17 @@ canvas{width:100%;display:block}
 .sq.sel{box-shadow:inset 0 0 0 3px #f2c14e}
 .sq.last{box-shadow:inset 0 0 0 3px rgba(79,140,255,.85)}
 .sq.tgt::after{content:"";position:absolute;width:26%;height:26%;border-radius:50%;background:rgba(35,60,110,.45)}
+.sq .mvb{position:absolute;top:2px;right:2px;z-index:3;display:flex;align-items:center;justify-content:center;
+  min-width:14px;height:14px;padding:0 2px;border-radius:4px;font-size:9.5px;font-weight:800;line-height:1;
+  color:#fff;background:#0e1526cc;box-shadow:0 1px 3px rgba(0,0,0,.35);pointer-events:none;
+  font-family:-apple-system,"Segoe UI",Tahoma,Arial,sans-serif}
+.sq .mvb.br{background:var(--brill)}
+.sq .mvb.best{background:var(--best);color:#0d1524}
+.sq .mvb.ex{background:var(--excel);color:#0d1524}
+.sq .mvb.good{background:var(--good);font-size:12px}
+.sq .mvb.inacc{background:var(--inacc);color:#0d1524}
+.sq .mvb.mist{background:var(--mist);color:#0d1524}
+.sq .mvb.blund{background:var(--blund)}
 .sq.tgt.cap::after{width:78%;height:78%;background:transparent;border:4px solid rgba(229,72,77,.75);border-radius:50%}
 .arrow{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .turnbar{display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:13.5px;color:var(--tx2)}
