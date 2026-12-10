@@ -23,14 +23,13 @@
 
   // ---------- tabs ----------
   function setTab(name) {
-    [['play', $('tab-play')], ['pgn', $('tab-pgn')], ['cc', $('tab-cc')]].forEach(function (p) {
+    [['play', $('tab-play')], ['pgn', $('tab-pgn')]].forEach(function (p) {
       p[1].classList.toggle('on', p[0] === name);
       $('pane-' + p[0]).classList.toggle('hide', p[0] !== name);
     });
   }
   $('tab-play').onclick = function () { setTab('play'); };
   $('tab-pgn').onclick = function () { setTab('pgn'); };
-  $('tab-cc').onclick = function () { setTab('cc'); };
 
   // ---------- engine ----------
   var worker = null, onLine = null;
@@ -224,56 +223,7 @@
     return sum / sel.length;
   }
 
-  // ---------- PGN / chess.com analysis ----------
-  var jpN = 0;
-  function jsonp(url) {
-    return new Promise(function (resolve, reject) {
-      var name = '__jp' + (++jpN) + Date.now().toString(36);
-      var sc = document.createElement('script');
-      var done = false;
-      window[name] = function (data) { done = true; resolve(data); try { delete window[name]; sc.remove(); } catch (e) { } };
-      sc.onerror = function () { if (!done) { try { delete window[name]; sc.remove(); } catch (e) { } reject(new Error('network')); } };
-      sc.src = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'callback=' + name;
-      document.head.appendChild(sc);
-      setTimeout(function () { if (!done) { try { delete window[name]; sc.remove(); } catch (e) { } reject(new Error('timeout')); } }, 15000);
-    });
-  }
-
-  $('btn-fetch').onclick = function () {
-    var u = $('user').value.trim().toLowerCase();
-    if (!u) { $('cc-msg').textContent = 'اكتب اسم المستخدم أول.'; return; }
-    $('btn-fetch').disabled = true;
-    $('cc-msg').textContent = 'عم نجيب المباريات…';
-    $('games').innerHTML = '';
-    jsonp('https://api.chess.com/pub/player/' + encodeURIComponent(u) + '/games/archives')
-      .then(function (j) {
-        var months = (j && j.archives) || [];
-        if (!months.length) throw new Error('empty');
-        return jsonp(months[months.length - 1]);
-      })
-      .then(function (j) {
-        var games = ((j && j.games) || []).slice(-14).reverse();
-        if (!games.length) { $('cc-msg').textContent = 'ما في مباريات بهذا الشهر. جرّب اسم تاني.'; return; }
-        $('cc-msg').textContent = 'آخر ' + games.length + ' مباراة — اضغط على وحدة لتحليلها:';
-        games.forEach(function (g) {
-          var me = (g.white.username || '').toLowerCase() === u ? g.white : g.black;
-          var op = me === g.white ? g.black : g.white;
-          var res = me.result === 'win' ? 'فوز' : (me.result === 'draw' ? 'تعادل' : 'خسارة');
-          var d = new Date((g.end_time || 0) * 1000);
-          var el = document.createElement('div');
-          el.className = 'g';
-          el.innerHTML = '<div><div class="who" dir="ltr">' + esc(me.username) + ' ضد ' + esc(op.username) + '</div>' +
-            '<div class="meta">' + esc(g.time_class) + ' · ' + d.toLocaleDateString('ar-EG') + '</div></div>' +
-            '<div class="res">' + res + '</div>';
-          el.onclick = function () { start(g.pgn || ''); };
-          $('games').appendChild(el);
-        });
-      })
-      .catch(function () {
-        $('cc-msg').textContent = 'ما قدرنا نجيب المباريات. تأكد من اسم المستخدم، أو الصق الـPGN بالتبويب التاني.';
-      })
-      .then(function () { $('btn-fetch').disabled = false; });
-  };
+  // ---------- PGN analysis ----------
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
   $('btn-pgn').onclick = function () {
@@ -284,11 +234,34 @@
   $('btn-stop').onclick = function () { cancelled = true; $('prog-txt').textContent = 'عم نوقف…'; };
 
   var running = false, lastEvals = [], cancelled = false;
+  var MINI_HEADER = '[Event "?"]\n[Site "?"]\n[Date "????.??.??"]\n[Round "?"]\n[White "?"]\n[Black "?"]\n[Result "*"]\n\n';
+  // PGN paste is the only input now, so accept bare move lists and headerless text too
+  function parsePgn(text) {
+    var c = new Chess();
+    try { if (c.load_pgn(text)) return c; } catch (e) { }
+    var body = String(text)
+      .replace(/\{[^}]*\}/g, ' ')
+      .replace(/;[^\n]*/g, ' ')
+      .replace(/\$\d+/g, ' ')
+      .replace(/\d+\.(\.\.)?/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!body) return null;
+    var m = /(1-0|0-1|1\/2-1\/2|\*)\s*$/.exec(body);
+    var res = m ? m[1] : '*';
+    var movesOnly = m ? body.slice(0, m.index).trim() : body;
+    var tries = [movesOnly + ' ' + res, movesOnly + ' *'];
+    for (var i = 0; i < tries.length; i++) {
+      var c2 = new Chess();
+      try { if (c2.load_pgn(MINI_HEADER + tries[i])) return c2; } catch (e2) { }
+    }
+    return null;
+  }
+
   function start(pgn) {
     if (running) return;
-    var c = new Chess();
-    try { if (!c.load_pgn(pgn)) throw new Error('bad'); }
-    catch (e) { alert('ما قدرنا نقرأ المباراة. تأكد إنه نص PGN كامل.'); return; }
+    var c = parsePgn(pgn);
+    if (!c) { alert('ما قدرنا نقرأ المباراة. الصق نقلات بصيغة مثل: 1. e4 e5 2. Nf3 Nc6'); return; }
     var moves = c.history({ verbose: true });
     if (!moves.length) { alert('المباراة فاضية.'); return; }
     var replay = new Chess(), fens = [replay.fen()], ucis = [];
