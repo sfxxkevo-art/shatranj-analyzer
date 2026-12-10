@@ -3,9 +3,26 @@
 The files in this repository that are not part of the site's own source are listed
 here with their exact upstream revision, build reference and licence.
 
-## Stockfish (WebAssembly build)
+## Stockfish (WebAssembly build) - current engine
 
-Files shipped in this repository (unmodified):
+Files shipped in this repository for the engine the site runs today:
+
+| file | sha256 |
+| --- | --- |
+| `1-sf19.wasm` | `ee4f115bdb2d32cadf96cada104a05b5ec257d7ad6f57582190b49bc71f096de` |
+| `sf19.js` | `6f7c40772844e995acacde42c387d6f07c86e0a1d017d28ec897d688363c6b37` |
+
+- Build: **stockfish.js 19.0.1**, "lite, single-threaded" (`stockfish-19-lite-single.js`
+  + `.wasm`, 28,220 + 1,845,971 bytes), from
+  <https://github.com/nmrugg/stockfish.js/releases/tag/v19.0.1>.
+- `sf19.js` is that loader byte-for-byte except one string: the wasm filename
+  (`stockfish.wasm` -> `1-sf19.wasm`), because the file was uploaded through
+  GitHub's web uploader which prefixed the name. The wasm binary is unmodified.
+- Engine: Stockfish 19 (NNUE, lite network), GPL-3.0. Upstream source:
+  <https://github.com/official-stockfish/Stockfish> and the loader project
+  <https://github.com/nmrugg/stockfish.js>. Licence text in [`LICENSE`](LICENSE).
+
+## Stockfish (WebAssembly build) - previous engine, kept for reference
 
 | file | sha256 |
 | --- | --- |
@@ -29,6 +46,15 @@ Files shipped in this repository (unmodified):
   `src/` tree at the commit above.
 - The engine identifies itself as "Stockfish 64 POPCNT Multi-Variant"; the version
   field is empty because the build had no git metadata.
+
+## Chess pieces (SVG)
+
+- The board pieces are the **Cburnett** standard set (`Chess_klt45.svg` etc.),
+  embedded as data URIs in `style.css`.
+- Author: Colin M.L. Burnett. Licence: **CC BY-SA 3.0**
+  (<https://creativecommons.org/licenses/by-sa/3.0/>).
+- Source: Wikimedia Commons,
+  <https://commons.wikimedia.org/wiki/Category:SVG_chess_pieces>.
 
 ## chess.js
 
