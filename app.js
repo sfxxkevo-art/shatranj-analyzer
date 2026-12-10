@@ -175,7 +175,7 @@
     var forcedMate = (blMate !== null && blMate > 0 && blMate <= 6);
     if ((uci === best || loss <= 10) && cpAfter >= -80 && (cpBefore <= 700 || forcedMate)) {
       var m0 = matCount(prevFen);
-      var matBefore = white ? m0.w : m0.b;
+      var matBefore = white ? m0.w : m0.b, oppBefore = white ? m0.b : m0.w;
       var reply = eAfter && eAfter.best, sacrificed = 0, recoverable = false, gap = 0;
       if (reply && reply.length >= 4) {
         try {
@@ -183,7 +183,8 @@
           var mv = cc.move({ from: reply.slice(0, 2), to: reply.slice(2, 4), promotion: reply[4] || 'q' });
           if (mv) {
             var m2 = matCount(cc.fen());
-            sacrificed = matBefore - (white ? m2.w : m2.b);
+            // net material change for the mover: a bishop taking a rook is not a sacrifice
+            sacrificed = (matBefore - (white ? m2.w : m2.b)) - (oppBefore - (white ? m2.b : m2.w));
             if ((cc.turn() === 'w') === white) {
               var opts = cc.moves({ verbose: true });
               for (var k = 0; k < opts.length; k++) {
