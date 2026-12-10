@@ -36,7 +36,7 @@
   var worker = null, onLine = null;
   function engine() {
     if (worker) return worker;
-    worker = new Worker('stockfish.wasm.js');
+    worker = new Worker('sf19.js');
     worker.onmessage = function (e) {
       var line = typeof e.data === 'string' ? e.data : (e.data && e.data.data) || '';
       if (onLine) onLine(line);
@@ -168,21 +168,36 @@
     else if (loss < 300) tag = 'mistake';
     else tag = 'blunder';
     if (best && uci === best && loss < 60) tag = 'best';
-    if (loss <= 30 && cpAfter >= -50 && cpBefore <= 600) {
-      var m1 = matCount(newFen);
-      var mine1 = white ? m1.w : m1.b;
-      var reply = eAfter && eAfter.best, lost = 0;
+
+    // brilliant = sound material sacrifice that is the only good move
+    if ((uci === best || loss <= 10) && cpAfter >= -80 && cpBefore <= 700) {
+      var m0 = matCount(prevFen);
+      var matBefore = white ? m0.w : m0.b;
+      var reply = eAfter && eAfter.best, sacrificed = 0, recoverable = false, gap = 0;
       if (reply && reply.length >= 4) {
         try {
           var cc = new Chess(newFen);
           var mv = cc.move({ from: reply.slice(0, 2), to: reply.slice(2, 4), promotion: reply[4] || 'q' });
           if (mv) {
             var m2 = matCount(cc.fen());
-            lost = mine1 - (white ? m2.w : m2.b);
+            sacrificed = matBefore - (white ? m2.w : m2.b);
+            if ((cc.turn() === 'w') === white) {
+              var opts = cc.moves({ verbose: true });
+              for (var k = 0; k < opts.length; k++) {
+                if (opts[k].to === mv.to && opts[k].flags.indexOf('c') >= 0) { recoverable = true; break; }
+              }
+            }
           }
         } catch (err) { }
       }
-      if (lost >= 2 && pieceValue(prevFen, uci) >= 3) tag = 'brilliant';
+      var L1 = null, L2 = null;
+      var eLines = (eBefore && eBefore.lines) ? eBefore.lines : [];
+      for (var li = 0; li < eLines.length; li++) {
+        if (eLines[li].idx === 1) L1 = eLines[li];
+        if (eLines[li].idx === 2) L2 = eLines[li];
+      }
+      if (L1 && L2) gap = lineScore(L1) - lineScore(L2);
+      if (sacrificed >= 150 && !recoverable && gap >= 100) tag = 'brilliant';
     }
     return { tag: tag, loss: Math.round(loss), cpBefore: cpBefore, cpAfter: cpAfter };
   }
@@ -392,8 +407,7 @@
         var p = game.get(sq);
         if (p) {
           var sp = document.createElement('span');
-          sp.className = 'pc ' + p.color;
-          sp.textContent = GLYPH[p.color + p.type];
+          sp.className = 'pc ' + p.color + p.type;
           d.appendChild(sp);
         }
         if (last && (sq === last.slice(0, 2) || sq === last.slice(2, 4))) d.classList.add('last');
@@ -480,8 +494,7 @@
         var p = pg.get(sq);
         if (p) {
           var s = document.createElement('span');
-          s.className = 'pc ' + p.color;
-          s.textContent = GLYPH[p.color + p.type];
+          s.className = 'pc ' + p.color + p.type;
           d.appendChild(s);
         }
         if (lastMove && (sq === lastMove.from || sq === lastMove.to)) d.classList.add('last');
