@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>تحليل الشطرنج</title>
-<meta name="description" content="تحليل مباريات الشطرنج من chess.com أو PGN: تصنيف كل نقلة ونسبة دقة ورسم تقييم، كله داخل جوالك.">
-<link rel="stylesheet" href="style.css?v=14">
+<meta name="description" content="تحليل مباريات الشطرنج من نص PGN: تصنيف كل نقلة ونسبة دقة ورسم تقييم، كله داخل جوالك.">
+<link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
 <header class="top">
@@ -17,7 +17,6 @@
   <div class="tabs">
     <button id="tab-play" class="tab on">العب</button>
     <button id="tab-pgn" class="tab">لصق PGN</button>
-    <button id="tab-cc" class="tab">من chess.com</button>
   </div>
 
   <section id="pane-play" class="pane">
@@ -39,16 +38,6 @@
     <div id="pacc" class="summary"></div>
     <h2 class="h2">نقلات اللعبة</h2>
     <div id="playlog" class="moves playlog"></div>
-  </section>
-
-  <section id="pane-cc" class="pane hide">
-    <label class="lbl" for="user">اسم المستخدم في chess.com</label>
-    <div class="row">
-      <input id="user" type="text" dir="ltr" placeholder="username" autocomplete="off" spellcheck="false">
-      <button id="btn-fetch" class="primary">جيب المباريات</button>
-    </div>
-    <p id="cc-msg" class="msg"></p>
-    <div id="games" class="games"></div>
   </section>
 
   <section id="pane-pgn" class="pane hide">
@@ -97,10 +86,11 @@
 
 <footer class="foot">
   <p>المحرك: Stockfish 19 (WASM) يشتغل محلياً في المتصفح، مرخّص GPLv3. تصنيف «بريليانت» حكم تقديري وقد يختلف عن chess.com. الترقية تلقائياً لوزير.</p>
-  <p><a class="lic" href="https://github.com/sfxxkevo-art/shatranj-analyzer/blob/main/THIRD_PARTY.md">إشعارات الترخيص والمصادر</a></p>
+  <p>قطع الشطرنج: Cburnett — <a class="lic" href="https://creativecommons.org/licenses/by-sa/3.0/" rel="license">CC BY-SA 3.0</a>. القطع مشتقة من مجموعة Cburnett ومتاحة تحت نفس الترخيص.</p>
+  <p><a class="lic" href="privacy.html">الخصوصية</a> · <a class="lic" href="https://github.com/sfxxkevo-art/shatranj-analyzer/blob/main/THIRD_PARTY.md">إشعارات الترخيص والمصادر</a></p>
 </footer>
 
 <script src="chess.js"></script>
-<script src="app.js?v=14"></script>
+<script src="app.js?v=15"></script>
 </body>
 </html>
