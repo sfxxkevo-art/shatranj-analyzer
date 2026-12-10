@@ -145,3 +145,7 @@ canvas{width:100%;display:block}
 .promo-btn:active{border-color:var(--acc)}
 .promo-btn .pc{position:absolute;inset:0;background-size:78% 78%}
 #eval{cursor:pointer}
+
+.sweep{margin-top:10px;font-size:12.5px;color:var(--tx2);background:var(--surf2);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.sweep.done{color:var(--best);border-color:rgba(123,192,67,.4)}
+.badge.prov{opacity:.5;border:1px dashed currentColor;font-style:italic}
