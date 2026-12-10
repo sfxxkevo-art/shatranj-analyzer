@@ -15,7 +15,7 @@
     brilliant: ['!!', 'br'], best: ['\u2605', 'best'], excellent: ['\u2713', 'ex'],
     good: ['\u2022', 'good'], inaccuracy: ['?!', 'inacc'], mistake: ['?', 'mist'], blunder: ['??', 'blund']
   };
-  var DEPTH = 12, PLAY_DEPTH = 12, MULTI = 2;
+  var DEPTH = 9, DEEP_DEPTH = 14, PLAY_DEPTH = 10, MULTI = 2;
   var PVAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
   var FILES = 'abcdefgh';
   var GLYPH = { wk: '\u2654', wq: '\u2655', wr: '\u2656', wb: '\u2657', wn: '\u2658', wp: '\u2659',
@@ -373,7 +373,7 @@
     $('res').classList.add('hide');
     $('prog').classList.remove('hide');
     $('bar-in').style.width = '0%';
-    $('prog-txt').textContent = 'عم نحلّل… 0/' + fens.length;
+    $('prog-txt').textContent = 'عم نحمّل المحرك ونحلّل… 0/' + fens.length;
     var evals = [], rows = [], i = 0, t0 = Date.now();
     $('res').classList.remove('hide');
     $('moves').innerHTML = '';
@@ -392,7 +392,7 @@
         if (!counts[t]) return;
         sum += '<span class="chip ' + TAGS[t].c + '">' + TAGS[t].l + ': ' + counts[t] + '</span>';
       });
-      $('summary').innerHTML = sum;
+      $('summary').innerHTML = sum + '<span class="chip">تصنيف سريع — انقر أي نقلة لتحليلها بعمق أكبر</span>';
       var box = $('moves');
       box.innerHTML = '';
       for (var k = 0; k < rows.length; k += 2) {
@@ -413,7 +413,7 @@
         if (k >= 0) {
           var white = (k % 2 === 0);
           var r = classifyMove(fens[k], fens[k + 1], ucis[k], evals[k], evals[k + 1], white);
-          r.ply = k + 1; r.uci = ucis[k]; r.white = white;
+          r.ply = k + 1; r.uci = ucis[k]; r.white = white; r.deep = false;
           rows.push(r);
         }
         i++;
@@ -515,6 +515,32 @@
   // ---------- game review (PGN analysis board) ----------
   var rev = { fens: [], ucis: [], rows: [], evals: [], moves: [], idx: 0 };
 
+  var deepTimer = null, deepWant = 0, deepRunning = false;
+  function deepen(idx) {
+    if (!idx || idx <= 0) return;
+    var row = rev.rows[idx - 1];
+    if (!row || row.deep) return;
+    deepWant = idx;
+    if (deepTimer) clearTimeout(deepTimer);
+    deepTimer = setTimeout(runDeep, 450);
+  }
+  function runDeep() {
+    var idx = deepWant, k = idx - 1;
+    if (!rev.ucis || k < 0 || k >= rev.ucis.length) return;
+    var row = rev.rows[k];
+    if (!row || row.deep || deepRunning) return;
+    deepRunning = true;
+    evalQ(rev.fens[k], DEEP_DEPTH, MULTI).then(function (eb) {
+      return evalQ(rev.fens[k + 1], DEEP_DEPTH, MULTI).then(function (ea) {
+        var r = classifyMove(rev.fens[k], rev.fens[k + 1], rev.ucis[k], eb, ea, row.white);
+        row.tag = r.tag; row.loss = r.loss; row.deep = true;
+        deepRunning = false;
+        try { paint(); buildReport(); } catch (e) { }
+        if (rev.idx === idx) revGo(idx);
+      });
+    }).catch(function () { deepRunning = false; });
+  }
+
   function revGo(i) {
     if (!rev.fens || !rev.fens.length) return;
     rev.idx = Math.max(0, Math.min(rev.fens.length - 1, i));
@@ -566,6 +592,7 @@
       $('reval').textContent = (whiteCp > 0 ? '+' : '') + (whiteCp / 100).toFixed(1);
     }
 
+    deepen(rev.idx);
     var tipEl = $('rtip');
     tipEl.className = 'tip';
     if (rev.idx === 0) {
