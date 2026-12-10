@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>chess.RA analysis — تحليل الشطرنج</title>
+<meta name="description" content="تحليل مباريات الشطرنج من نص PGN: تصنيف كل نقلة ونسبة دقة ورسم تقييم، كله داخل جوالك.">
+<meta name="theme-color" content="#0f1420">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css?v=16">
+</head>
+<body>
+<header class="top">
+  <h1>chess.RA analysis</h1>
+  <p class="brand">تحليل الشطرنج بالعربي — المحرك داخل جوالك</p>
+  <p class="sub">حلّل أي مباراة: تصنيف كل نقلة، دقة لكل لاعب، رسم تقييم، افتتاحية، وأهم اللحظات. المحرك يشتغل داخل جهازك.</p>
+</header>
+
+<main>
+  <div class="tabs">
+    <button id="tab-play" class="tab on">العب</button>
+    <button id="tab-pgn" class="tab">لصق PGN</button>
+  </div>
+
+  <section id="pane-play" class="pane">
+    <div class="boardwrap">
+      <div id="board" class="board"></div>
+      <svg id="arrow" class="arrow" viewBox="0 0 8 8" preserveAspectRatio="none"></svg>
+    </div>
+    <div class="turnbar">
+      <span id="turn" class="turn">دور الأبيض</span>
+      <span id="evalnum" class="evalnum" dir="ltr">0.0</span>
+    </div>
+    <div class="brow">
+      <button id="btn-hint" class="primary">أفضل نقلة</button>
+      <button id="btn-undo" class="ghost">تراجع</button>
+      <button id="btn-flip" class="ghost">اقلب</button>
+      <button id="btn-new" class="ghost">لعبة جديدة</button>
+    </div>
+    <p id="tip" class="tip">اختار قطعة وانقر على المربع اللي بدك تحرّكها إله.</p>
+    <div id="pacc" class="summary"></div>
+    <h2 class="h2">نقلات اللعبة</h2>
+    <div id="playlog" class="moves playlog"></div>
+  </section>
+
+  <section id="pane-pgn" class="pane hide">
+    <label class="lbl" for="pgn">الصق نص المباراة (PGN)</label>
+    <textarea id="pgn" rows="7" dir="ltr" placeholder="[Event ...] 1. e4 e5 2. Nf3 ..."></textarea>
+    <div class="row"><button id="btn-pgn" class="primary">حلّل المباراة</button></div>
+    <p id="pgn-msg" class="msg"></p>
+  </section>
+
+  <section id="prog" class="prog hide">
+    <div class="bar"><div id="bar-in" class="bar-in"></div></div>
+    <div class="prog-row">
+      <span id="prog-txt">عم نحلّل…</span>
+      <button id="btn-stop" class="ghost">إيقاف</button>
+    </div>
+  </section>
+
+  <section id="res" class="res hide">
+    <div class="revwrap">
+      <div class="boardwrap">
+        <div id="rboard" class="board"></div>
+        <svg id="rarrow" class="arrow" viewBox="0 0 8 8" preserveAspectRatio="none"></svg>
+      </div>
+      <div class="turnbar">
+        <span id="rmove" class="turn">بداية المباراة</span>
+        <span id="reval" class="evalnum" dir="ltr">0.0</span>
+      </div>
+      <div class="brow">
+        <button id="r-first" class="ghost">⏮</button>
+        <button id="r-prev" class="ghost">◀ السابقة</button>
+        <button id="r-next" class="primary">التالية ▶</button>
+        <button id="r-last" class="ghost">⏭</button>
+      </div>
+      <p id="rtip" class="tip">—</p>
+      <p id="ropen" class="ropen hide"></p>
+    </div>
+    <div class="cards">
+      <div class="card"><div class="pname" id="name-w">الأبيض</div><div class="acc" id="acc-w">—</div><div class="acc-l">دقة</div></div>
+      <div class="card"><div class="pname" id="name-b">الأسود</div><div class="acc" id="acc-b">—</div><div class="acc-l">دقة</div></div>
+    </div>
+    <div class="graph"><canvas id="eval" height="180"></canvas></div>
+    <div id="summary" class="summary"></div>
+    <div class="row2">
+      <button id="btn-copy" class="ghost">نسخ التقرير</button>
+      <button id="btn-share" class="ghost">مشاركة</button>
+    </div>
+    <div id="report" class="report"></div>
+    <h2 class="h2">النقلات</h2>
+    <div id="moves" class="moves"></div>
+  </section>
+</main>
+
+<footer class="foot">
+  <p>المحرك: Stockfish 19 (WASM) يشتغل محلياً في المتصفح، مرخّص GPLv3. تصنيف «بريليانت» حكم تقديري وقد يختلف عن chess.com. الترقية تلقائياً لوزير.</p>
+  <p>قطع الشطرنج: Cburnett — <a class="lic" href="https://creativecommons.org/licenses/by-sa/3.0/" rel="license">CC BY-SA 3.0</a>. القطع مشتقة من مجموعة Cburnett ومتاحة تحت نفس الترخيص.</p>
+  <p><a class="lic" href="privacy.html">الخصوصية</a> · <a class="lic" href="https://github.com/sfxxkevo-art/shatranj-analyzer/blob/main/THIRD_PARTY.md">إشعارات الترخيص والمصادر</a></p>
+</footer>
+
+<script src="chess.js"></script>
+<script src="app.js?v=16"></script>
+</body>
+</html>
