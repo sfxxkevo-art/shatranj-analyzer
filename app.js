@@ -32,35 +32,43 @@
   $('tab-pgn').onclick = function () { setTab('pgn'); };
 
   // ---------- engine ----------
-  var worker = null, onLine = null;
-  function engine() {
-    if (worker) return worker;
-    worker = new Worker('1-sf19.js');
-    worker.onmessage = function (e) {
-      var line = typeof e.data === 'string' ? e.data : (e.data && e.data.data) || '';
-      if (onLine) onLine(line);
-    };
-    worker.postMessage('uci');
-    worker.postMessage('setoption name Contempt value 0');
-    worker.postMessage('setoption name Hash value 64');
+  var worker = null;
+  function makeEngine() {
+    var w = new Worker('1-sf19.js');
+    w.postMessage('uci');
+    w.postMessage('setoption name Contempt value 0');
+    w.postMessage('setoption name Hash value 64');
     try {
       var cores = navigator.hardwareConcurrency || 1;
-      if (cores > 1) worker.postMessage('setoption name Threads value ' + Math.min(4, cores));
+      if (cores > 1) w.postMessage('setoption name Threads value ' + Math.min(4, cores));
     } catch (e) { }
-    worker.postMessage('isready');
+    w.postMessage('isready');
+    return w;
+  }
+  function engine() {
+    if (worker) return worker;
+    worker = makeEngine();
     return worker;
   }
-  function evalPos(fen, depth, multi) {
+  var deepWorker = null;
+  function engine2() {
+    if (deepWorker) return deepWorker;
+    deepWorker = makeEngine();
+    return deepWorker;
+  }
+  function evalPos(fen, depth, multi, wkr) {
     return new Promise(function (resolve) {
-      var w = engine(), cp = 0, mate = null, best = null, done = false, lines = {};
-      var timer = setTimeout(function () { finish(); }, 30000);
+      var w = wkr || engine(), cp = 0, mate = null, best = null, done = false, lines = {};
+      var timer = setTimeout(function () { finish(); }, 20000);
       function finish() {
-        if (done) return; done = true; onLine = null; clearTimeout(timer);
+        if (done) return; done = true; clearTimeout(timer);
+        w.onmessage = null;
         var arr = [];
         for (var k in lines) if (lines.hasOwnProperty(k)) arr.push(lines[k]);
         resolve({ cp: cp, mate: mate, best: best, lines: arr });
       }
-      onLine = function (line) {
+      w.onmessage = function (e) {
+        var line = typeof e.data === 'string' ? e.data : (e.data && e.data.data) || '';
         if (line.indexOf('info') === 0 && line.indexOf(' score ') > 0) {
           var mp = /multipv (\d+)/.exec(line);
           var idx = mp ? parseInt(mp[1], 10) : 1;
@@ -88,6 +96,10 @@
     var p = chain.then(function () { return evalPos(fen, depth, multi); });
     chain = p.then(function () { }, function () { });
     return p;
+  }
+  // deep pass runs on its own worker so it never queues behind the board
+  function evalDeep(fen, depth, multi) {
+    return evalPos(fen, depth, multi, engine2());
   }
 
   // ---------- shared eval helpers ----------
@@ -531,8 +543,8 @@
     var row = rev.rows[k];
     if (!row || row.deep || deepRunning) return;
     deepRunning = true;
-    evalQ(rev.fens[k], DEEP_DEPTH, MULTI).then(function (eb) {
-      return evalQ(rev.fens[k + 1], DEEP_DEPTH, MULTI).then(function (ea) {
+    evalDeep(rev.fens[k], DEEP_DEPTH, MULTI).then(function (eb) {
+      return evalDeep(rev.fens[k + 1], DEEP_DEPTH, MULTI).then(function (ea) {
         var r = classifyMove(rev.fens[k], rev.fens[k + 1], rev.ucis[k], eb, ea, row.white);
         row.tag = r.tag; row.loss = r.loss; row.deep = true;
         deepRunning = false;
