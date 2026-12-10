@@ -572,7 +572,7 @@
       $('rmove').textContent = 'بداية المباراة';
       tipEl.textContent = 'اضغط «التالية» لتمشي نقلة نقلة. السهم بيبيّن أفضل نقلة بهالموقف.';
     } else {
-      var row = rev.rows[rev.idx - 1];
+      var row = rev.rows[rev.idx - 1] || { tag: 'good', loss: 0, white: (rev.idx % 2 === 1), uci: '' };
       var mv = rev.moves[rev.idx - 1];
       var san = mv ? mv.san : row.uci;
       var no = Math.floor((rev.idx - 1) / 2) + 1;
