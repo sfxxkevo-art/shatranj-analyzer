@@ -1,5 +1,5 @@
-const CACHE = 'chessra-v1';
-const ASSETS = ['./', './index.html', './style.css?v=20', './app.js?v=20', './chess.js',
+const CACHE = 'chessra-v2';
+const ASSETS = ['./', './index.html', './style.css?v=21', './app.js?v=21', './chess.js',
   './1-sf19.js', './1-sf19.wasm', './manifest.webmanifest', './privacy.html'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(ASSETS); }).then(function () { return self.skipWaiting(); }));
