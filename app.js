@@ -200,23 +200,36 @@
   }
 
   // ---------- PGN / chess.com analysis ----------
+  var jpN = 0;
+  function jsonp(url) {
+    return new Promise(function (resolve, reject) {
+      var name = '__jp' + (++jpN) + Date.now().toString(36);
+      var sc = document.createElement('script');
+      var done = false;
+      window[name] = function (data) { done = true; resolve(data); try { delete window[name]; sc.remove(); } catch (e) { } };
+      sc.onerror = function () { if (!done) { try { delete window[name]; sc.remove(); } catch (e) { } reject(new Error('network')); } };
+      sc.src = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'callback=' + name;
+      document.head.appendChild(sc);
+      setTimeout(function () { if (!done) { try { delete window[name]; sc.remove(); } catch (e) { } reject(new Error('timeout')); } }, 15000);
+    });
+  }
+
   $('btn-fetch').onclick = function () {
     var u = $('user').value.trim().toLowerCase();
     if (!u) { $('cc-msg').textContent = 'اكتب اسم المستخدم أول.'; return; }
     $('btn-fetch').disabled = true;
     $('cc-msg').textContent = 'عم نجيب المباريات…';
     $('games').innerHTML = '';
-    fetch('https://api.chess.com/pub/player/' + encodeURIComponent(u) + '/games/archives', { cache: 'no-store' })
-      .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+    jsonp('https://api.chess.com/pub/player/' + encodeURIComponent(u) + '/games/archives')
       .then(function (j) {
-        var months = j.archives || [];
-        if (!months.length) throw new Error('ما في مباريات لهذا الاسم');
-        return fetch(months[months.length - 1], { cache: 'no-store' }).then(function (r) { return r.json(); });
+        var months = (j && j.archives) || [];
+        if (!months.length) throw new Error('empty');
+        return jsonp(months[months.length - 1]);
       })
       .then(function (j) {
-        var games = (j.games || []).slice(-14).reverse();
+        var games = ((j && j.games) || []).slice(-14).reverse();
         if (!games.length) { $('cc-msg').textContent = 'ما في مباريات بهذا الشهر. جرّب اسم تاني.'; return; }
-        $('cc-msg').textContent = 'آخر ' + games.length + ' مباراة:';
+        $('cc-msg').textContent = 'آخر ' + games.length + ' مباراة — اضغط على وحدة لتحليلها:';
         games.forEach(function (g) {
           var me = (g.white.username || '').toLowerCase() === u ? g.white : g.black;
           var op = me === g.white ? g.black : g.white;
@@ -231,8 +244,8 @@
           $('games').appendChild(el);
         });
       })
-      .catch(function (e) {
-        $('cc-msg').textContent = 'ما قدرنا نجيب من chess.com مباشرة. الموقع ما يسمح للمتصفح يجيب المباريات (CORS). افتح المباراة عندك، Share ثم PGN، والصقها بالتبويب التاني.';
+      .catch(function () {
+        $('cc-msg').textContent = 'ما قدرنا نجيب المباريات. تأكد من اسم المستخدم، أو الصق الـPGN بالتبويب التاني.';
       })
       .then(function () { $('btn-fetch').disabled = false; });
   };
@@ -279,13 +292,14 @@
       running = false;
       $('prog').classList.add('hide');
       if (evals.length < 2) return;
-      var rows = classify(fens.slice(0, evals.length), ucis.slice(0, evals.length - 1), evals);
-      render(h, rows, evals, moves);
+      var rf = fens.slice(0, evals.length), ru = ucis.slice(0, evals.length - 1);
+      var rows = classify(rf, ru, evals);
+      render(h, rows, evals, moves, rf, ru);
     }
     step();
   }
 
-  function render(h, rows, evals, moves) {
+  function render(h, rows, evals, moves, fens, ucis) {
     $('res').classList.remove('hide');
     $('name-w').textContent = h.White || 'الأبيض';
     $('name-b').textContent = h.Black || 'الأسود';
@@ -308,11 +322,13 @@
       box.appendChild(row);
     }
     drawGraph(evals);
+    rev.fens = fens; rev.ucis = ucis; rev.rows = rows; rev.evals = evals; rev.moves = moves;
+    revGo(0);
   }
   function mvCell(r, m) {
     if (!r) return '<div class="mv"></div>';
     var t = TAGS[r.tag];
-    return '<div class="mv"><span class="san" dir="ltr">' + esc(m ? m.san : r.uci) + '</span>' +
+    return '<div class="mv" data-ply="' + r.ply + '"><span class="san" dir="ltr">' + esc(m ? m.san : r.uci) + '</span>' +
       '<span class="badge ' + t.c + '">' + t.l + '</span></div>';
   }
 
@@ -349,6 +365,86 @@
   }
   window.addEventListener('resize', function () { if (lastEvals.length > 1) drawGraph(lastEvals); });
 
+  // ---------- game review (PGN analysis board) ----------
+  var rev = { fens: [], ucis: [], rows: [], evals: [], moves: [], idx: 0 };
+
+  function revGo(i) {
+    if (!rev.fens || !rev.fens.length) return;
+    rev.idx = Math.max(0, Math.min(rev.fens.length - 1, i));
+    var fen = rev.fens[rev.idx], game;
+    try { game = new Chess(fen); } catch (e) { return; }
+    var board = $('rboard');
+    board.innerHTML = '';
+    var last = rev.idx > 0 ? rev.ucis[rev.idx - 1] : null;
+    for (var rank = 8; rank >= 1; rank--) {
+      for (var fi = 0; fi < 8; fi++) {
+        var sq = FILES[fi] + rank;
+        var d = document.createElement('div');
+        d.className = 'sq ' + ((fi + rank) % 2 === 1 ? 'dark' : 'light');
+        var p = game.get(sq);
+        if (p) {
+          var sp = document.createElement('span');
+          sp.className = 'pc ' + p.color;
+          sp.textContent = GLYPH[p.color + p.type];
+          d.appendChild(sp);
+        }
+        if (last && (sq === last.slice(0, 2) || sq === last.slice(2, 4))) d.classList.add('last');
+        board.appendChild(d);
+      }
+    }
+    var ev = rev.evals[rev.idx];
+    if (ev && ev.best && ev.best.length >= 4) drawArrow($('rarrow'), ev.best.slice(0, 2), ev.best.slice(2, 4), false);
+    else drawArrow($('rarrow'), null, null, false);
+
+    var cp = ev ? scoreCp(ev) : 0;
+    var whiteCp = (rev.idx % 2 === 0) ? cp : -cp;
+    if (ev && ev.mate !== null && ev.mate !== undefined) {
+      var wm = (rev.idx % 2 === 0) ? ev.mate : -ev.mate;
+      $('reval').textContent = 'M' + Math.abs(wm);
+    } else {
+      $('reval').textContent = (whiteCp > 0 ? '+' : '') + (whiteCp / 100).toFixed(1);
+    }
+
+    var tipEl = $('rtip');
+    tipEl.className = 'tip';
+    if (rev.idx === 0) {
+      $('rmove').textContent = 'بداية المباراة';
+      tipEl.textContent = 'اضغط «التالية» لتمشي نقلة نقلة. السهم بيبيّن أفضل نقلة بهالموقف.';
+    } else {
+      var row = rev.rows[rev.idx - 1];
+      var mv = rev.moves[rev.idx - 1];
+      var san = mv ? mv.san : row.uci;
+      var no = Math.floor((rev.idx - 1) / 2) + 1;
+      $('rmove').textContent = 'نقلة ' + no + (row.white ? ' — الأبيض' : ' — الأسود') + ': ' + san;
+      var t = TAGS[row.tag];
+      var txt;
+      switch (row.tag) {
+        case 'brilliant': txt = 'بريليانت! تضحية صح.'; tipEl.className = 'tip good'; break;
+        case 'best': txt = 'أفضل نقلة ممكنة.'; tipEl.className = 'tip good'; break;
+        case 'excellent': txt = 'نقلة ممتازة.'; tipEl.className = 'tip good'; break;
+        case 'good': txt = 'نقلة جيدة.'; break;
+        case 'inaccuracy': txt = 'دقة ناقصة: خسّرت حوالي ' + row.loss + ' سنتيبون.'; break;
+        case 'mistake': txt = 'خطأ: خسّرت حوالي ' + row.loss + ' سنتيبون.'; tipEl.className = 'tip bad'; break;
+        default: txt = 'خطأ فادح: خسّرت حوالي ' + row.loss + ' سنتيبون.'; tipEl.className = 'tip bad';
+      }
+      var prevEv = rev.evals[rev.idx - 1];
+      var bSan = prevEv ? sanOf(rev.fens[rev.idx - 1], prevEv.best) : '';
+      if (row.loss >= 60 && bSan && bSan !== san) txt += ' الأفضل كان ' + bSan + '.';
+      tipEl.innerHTML = '<span class="badge ' + t.c + '">' + t.l + '</span> ' + esc(txt);
+    }
+  }
+
+  $('r-first').onclick = function () { revGo(0); };
+  $('r-prev').onclick = function () { revGo(rev.idx - 1); };
+  $('r-next').onclick = function () { revGo(rev.idx + 1); };
+  $('r-last').onclick = function () { revGo(rev.fens.length - 1); };
+  $('moves').addEventListener('click', function (ev) {
+    var t = ev.target.closest ? ev.target.closest('.mv[data-ply]') : null;
+    if (!t) return;
+    revGo(parseInt(t.getAttribute('data-ply'), 10));
+    $('rboard').scrollIntoView({ block: 'center', behavior: 'smooth' });
+  });
+
   // ---------- play mode ----------
   var pg = new Chess();
   var sel = null, targets = null, flip = false, playRows = [], curEval = null;
@@ -384,17 +480,17 @@
     renderArrow();
   }
 
-  function sqToXY(sq) {
+  function xyOf(sq, isFlip) {
     var fi = FILES.indexOf(sq[0]), rank = parseInt(sq[1], 10);
-    var col = flip ? 7 - fi : fi;
-    var row = flip ? rank - 1 : 8 - rank;
+    var col = isFlip ? 7 - fi : fi;
+    var row = isFlip ? rank - 1 : 8 - rank;
     return { x: col + 0.5, y: row + 0.5 };
   }
-  function renderArrow() {
-    var svg = $('arrow'), ns = 'http://www.w3.org/2000/svg';
+  function drawArrow(svg, from, to, isFlip) {
+    var ns = 'http://www.w3.org/2000/svg';
     while (svg.firstChild) svg.removeChild(svg.firstChild);
-    if (!arrowOn || !curEval || !curEval.best || curEval.best.length < 4) return;
-    var a = sqToXY(curEval.best.slice(0, 2)), b = sqToXY(curEval.best.slice(2, 4));
+    if (!from || !to) return;
+    var a = xyOf(from, isFlip), b = xyOf(to, isFlip);
     var ang = Math.atan2(b.y - a.y, b.x - a.x);
     var L = 0.34, W = 0.16;
     var bx = b.x - Math.cos(ang) * L, by = b.y - Math.sin(ang) * L;
@@ -409,6 +505,12 @@
     poly.setAttribute('points', [b.x, b.y, bx + px, by + py, bx - px, by - py].join(' '));
     poly.setAttribute('fill', '#f2c14e');
     svg.appendChild(poly);
+  }
+  function renderArrow() {
+    var svg = $('arrow');
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    if (!arrowOn || !curEval || !curEval.best || curEval.best.length < 4) return;
+    drawArrow(svg, curEval.best.slice(0, 2), curEval.best.slice(2, 4), flip);
   }
 
   function evalNum() {
