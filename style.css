@@ -83,10 +83,10 @@ canvas{width:100%;display:block}
 .sq.sel{box-shadow:inset 0 0 0 3px #f2c14e}
 .sq.last{box-shadow:inset 0 0 0 3px rgba(79,140,255,.85)}
 .sq.tgt::after{content:"";position:absolute;width:26%;height:26%;border-radius:50%;background:rgba(35,60,110,.45)}
-.sq .mvb{position:absolute;top:2px;right:2px;z-index:3;display:flex;align-items:center;justify-content:center;
-  min-width:14px;height:14px;padding:0 2px;border-radius:4px;font-size:9.5px;font-weight:800;line-height:1;
-  color:#fff;background:#0e1526cc;box-shadow:0 1px 3px rgba(0,0,0,.35);pointer-events:none;
-  font-family:-apple-system,"Segoe UI",Tahoma,Arial,sans-serif}
+.sq .mvb{position:absolute;top:1px;right:1px;z-index:3;display:flex;align-items:center;justify-content:center;
+  min-width:16px;height:16px;padding:0 3px;border-radius:5px;font-size:11px;font-weight:800;line-height:1;
+  color:#fff;background:#0e1526cc;box-shadow:0 1px 3px rgba(0,0,0,.45);border:1px solid rgba(12,17,28,.55);
+  pointer-events:none;font-family:-apple-system,"Segoe UI",Tahoma,Arial,sans-serif}
 .sq .mvb.br{background:var(--brill)}
 .sq .mvb.best{background:var(--best);color:#0d1524}
 .sq .mvb.ex{background:var(--excel);color:#0d1524}
