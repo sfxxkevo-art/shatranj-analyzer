@@ -138,3 +138,10 @@ canvas{width:100%;display:block}
 .moment:active{border-color:var(--acc)}
 .moment .msan{font-weight:700;font-size:13.5px}
 .moment .mloss{margin-inline-start:auto;font-size:12px;color:var(--tx2);font-variant-numeric:tabular-nums}
+
+.promo{position:fixed;inset:0;z-index:120;background:rgba(6,10,18,.72);display:flex;align-items:center;justify-content:center}
+.promo-box{display:flex;gap:8px;background:var(--surf);border:1px solid var(--line);border-radius:16px;padding:10px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.promo-btn{position:relative;width:64px;height:64px;border-radius:12px;border:1px solid var(--line);background:var(--surf2);cursor:pointer}
+.promo-btn:active{border-color:var(--acc)}
+.promo-btn .pc{position:absolute;inset:0;background-size:78% 78%}
+#eval{cursor:pointer}
