@@ -423,9 +423,9 @@
         case 'best': txt = 'اختيار المحرك بالضبط.'; tipEl.className = 'tip good'; break;
         case 'excellent': txt = 'قريبة جداً من الأفضل.'; tipEl.className = 'tip good'; break;
         case 'good': txt = 'نقلة معقولة.'; break;
-        case 'inaccuracy': txt = 'دقة ناقصة: خسّرت حوالي ' + row.loss + ' سنتيبون.'; break;
-        case 'mistake': txt = 'خطأ: خسّرت حوالي ' + row.loss + ' سنتيبون.'; tipEl.className = 'tip bad'; break;
-        default: txt = 'خطأ فادح: خسّرت حوالي ' + row.loss + ' سنتيبون.'; tipEl.className = 'tip bad';
+        case 'inaccuracy': txt = 'خسّرت حوالي ' + row.loss + ' سنتيبون.'; break;
+        case 'mistake': txt = 'خسّرت حوالي ' + row.loss + ' سنتيبون.'; tipEl.className = 'tip bad'; break;
+        default: txt = 'خسّرت حوالي ' + row.loss + ' سنتيبون.'; tipEl.className = 'tip bad';
       }
       var prevEv = rev.evals[rev.idx - 1];
       var bSan = prevEv ? sanOf(rev.fens[rev.idx - 1], prevEv.best) : '';
