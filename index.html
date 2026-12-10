@@ -7,7 +7,7 @@
 <meta name="description" content="تحليل مباريات الشطرنج من نص PGN: تصنيف كل نقلة ونسبة دقة ورسم تقييم، كله داخل جوالك.">
 <meta name="theme-color" content="#0f1420">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=22">
+<link rel="stylesheet" href="style.css?v=23">
 </head>
 <body>
 <header class="top">
@@ -82,6 +82,7 @@
       <div class="card"><div class="pname" id="name-b">الأسود</div><div class="acc" id="acc-b">—</div><div class="acc-l">دقة</div></div>
     </div>
     <div class="graph"><canvas id="eval" height="180"></canvas></div>
+    <div id="sweep" class="sweep"></div>
     <div id="summary" class="summary"></div>
     <div class="row2">
       <button id="btn-copy" class="ghost">نسخ التقرير</button>
@@ -100,7 +101,7 @@
 </footer>
 
 <script src="chess.js"></script>
-<script src="app.js?v=22"></script>
+<script src="app.js?v=23"></script>
 <script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){});});}</script>
 </body>
 </html>
