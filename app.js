@@ -403,6 +403,7 @@
       }
       drawGraph(evals);
     }
+    paintFn = paint;
     function step() {
       if (cancelled || i >= fens.length) return done();
       rev.fens = fens; rev.ucis = ucis; rev.evals = evals; rev.rows = rows; rev.moves = moves;
@@ -515,7 +516,7 @@
   // ---------- game review (PGN analysis board) ----------
   var rev = { fens: [], ucis: [], rows: [], evals: [], moves: [], idx: 0 };
 
-  var deepTimer = null, deepWant = 0, deepRunning = false;
+  var deepTimer = null, deepWant = 0, deepRunning = false, paintFn = null;
   function deepen(idx) {
     if (!idx || idx <= 0) return;
     var row = rev.rows[idx - 1];
@@ -535,7 +536,7 @@
         var r = classifyMove(rev.fens[k], rev.fens[k + 1], rev.ucis[k], eb, ea, row.white);
         row.tag = r.tag; row.loss = r.loss; row.deep = true;
         deepRunning = false;
-        try { paint(); buildReport(); } catch (e) { }
+        try { if (paintFn) paintFn(); buildReport(); } catch (e) { }
         if (rev.idx === idx) revGo(idx);
       });
     }).catch(function () { deepRunning = false; });
