@@ -170,7 +170,10 @@
     if (best && uci === best && loss < 60) tag = 'best';
 
     // brilliant = sound material sacrifice that is the only good move
-    if ((uci === best || loss <= 10) && cpAfter >= -80 && cpBefore <= 700) {
+    // forced mate (in <= 6) exempts the "already winning" ceiling: a queen sac that mates is brilliant
+    var blMate = (bl && bl.mate !== null && bl.mate !== undefined) ? bl.mate : null;
+    var forcedMate = (blMate !== null && blMate > 0 && blMate <= 6);
+    if ((uci === best || loss <= 10) && cpAfter >= -80 && (cpBefore <= 700 || forcedMate)) {
       var m0 = matCount(prevFen);
       var matBefore = white ? m0.w : m0.b;
       var reply = eAfter && eAfter.best, sacrificed = 0, recoverable = false, gap = 0;
