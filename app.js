@@ -10,6 +10,11 @@
     mistake: { l: 'خطأ', c: 't-mistake' },
     blunder: { l: 'خطأ فادح', c: 't-blunder' }
   };
+  // compact mark drawn on the destination square of the reviewed move
+  var MVMARK = {
+    brilliant: ['!!', 'br'], best: ['\u2605', 'best'], excellent: ['\u2713', 'ex'],
+    good: ['\u2022', 'good'], inaccuracy: ['?!', 'inacc'], mistake: ['?', 'mist'], blunder: ['??', 'blund']
+  };
   var DEPTH = 14, PLAY_DEPTH = 12, MULTI = 4;
   var PVAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
   var FILES = 'abcdefgh';
@@ -376,6 +381,9 @@
     var board = $('rboard');
     board.innerHTML = '';
     var last = rev.idx > 0 ? rev.ucis[rev.idx - 1] : null;
+    var rowNow = rev.idx > 0 ? rev.rows[rev.idx - 1] : null;
+    var toSq = (last && last.length >= 4) ? last.slice(2, 4) : null;
+    var destEl = null;
     for (var rank = 8; rank >= 1; rank--) {
       for (var fi = 0; fi < 8; fi++) {
         var sq = FILES[fi] + rank;
@@ -389,8 +397,16 @@
           d.appendChild(sp);
         }
         if (last && (sq === last.slice(0, 2) || sq === last.slice(2, 4))) d.classList.add('last');
+        if (toSq && sq === toSq) destEl = d;
         board.appendChild(d);
       }
+    }
+    if (destEl && rowNow && MVMARK[rowNow.tag]) {
+      var mk = MVMARK[rowNow.tag];
+      var mb = document.createElement('span');
+      mb.className = 'mvb ' + mk[1];
+      mb.textContent = mk[0];
+      destEl.appendChild(mb);
     }
     var ev = rev.evals[rev.idx];
     if (ev && ev.best && ev.best.length >= 4) drawArrow($('rarrow'), ev.best.slice(0, 2), ev.best.slice(2, 4), false);
