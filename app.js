@@ -405,6 +405,8 @@
     }
     function step() {
       if (cancelled || i >= fens.length) return done();
+      rev.fens = fens; rev.ucis = ucis; rev.evals = evals; rev.rows = rows; rev.moves = moves;
+      try { revGo(i); } catch (e) { }
       evalQ(fens[i], DEPTH, MULTI).then(function (ev) {
         evals.push(ev);
         var k = i - 1;
@@ -417,11 +419,7 @@
         i++;
         $('bar-in').style.width = Math.round((i / fens.length) * 100) + '%';
         $('prog-txt').textContent = 'عم نحلّل… ' + i + '/' + fens.length + ' · ' + Math.round((Date.now() - t0) / 1000) + 'ث';
-        if (rows.length) {
-          paint();
-          rev.fens = fens; rev.ucis = ucis; rev.evals = evals; rev.rows = rows; rev.moves = moves;
-          try { revGo(rows.length); } catch (e) { }
-        }
+        if (rows.length) paint();
         setTimeout(step, 0);
       });
     }
@@ -504,6 +502,15 @@
     g.strokeStyle = '#8fb6ff'; g.lineWidth = 2; g.stroke();
   }
   window.addEventListener('resize', function () { if (lastEvals.length > 1) drawGraph(lastEvals); });
+  $('eval').addEventListener('click', function (e) {
+    if (!rev.evals || rev.evals.length < 2) return;
+    var r = this.getBoundingClientRect();
+    var w = this.clientWidth || r.width;
+    var k = Math.round(((e.clientX - r.left - 1) / Math.max(1, w - 2)) * (rev.evals.length - 1));
+    revGo(Math.max(0, Math.min(rev.evals.length - 1, k)));
+    var rb = $('rboard');
+    if (rb && rb.scrollIntoView) rb.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  });
 
   // ---------- game review (PGN analysis board) ----------
   var rev = { fens: [], ucis: [], rows: [], evals: [], moves: [], idx: 0 };
@@ -768,11 +775,48 @@
     el.textContent = txt;
   }
 
+  function promoPicker(color, cb) {
+    var wrap = document.createElement('div');
+    wrap.className = 'promo';
+    var box = document.createElement('div');
+    box.className = 'promo-box';
+    ['q', 'r', 'b', 'n'].forEach(function (t) {
+      var b = document.createElement('button');
+      b.className = 'promo-btn';
+      var sp = document.createElement('span');
+      sp.className = 'pc ' + color + t;
+      b.appendChild(sp);
+      b.onclick = function () { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); cb(t); };
+      box.appendChild(b);
+    });
+    wrap.appendChild(box);
+    wrap.addEventListener('click', function (e) {
+      if (e.target !== wrap) return;
+      if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+      cb(null);
+    });
+    document.body.appendChild(wrap);
+  }
+
   function doMove(from, to) {
+    var pc = null;
+    try { pc = pg.get(from); } catch (e) { pc = null; }
+    if (pc && pc.type === 'p' && (to.charAt(1) === '8' || to.charAt(1) === '1')) {
+      sel = null; targets = null;
+      promoPicker(pc.color, function (t) {
+        if (!t) { renderBoard(); return; }
+        playMove(from, to, t);
+      });
+      return;
+    }
+    playMove(from, to, 'q');
+  }
+
+  function playMove(from, to, promo) {
     var prevFen = pg.fen();
     var white = pg.turn() === 'w';
     var mv;
-    try { mv = pg.move({ from: from, to: to, promotion: 'q' }); } catch (e) { mv = null; }
+    try { mv = pg.move({ from: from, to: to, promotion: promo || 'q' }); } catch (e) { mv = null; }
     if (!mv) { sel = null; targets = null; renderBoard(); return; }
     sel = null; targets = null; arrowOn = false;
     lastMove = { from: from, to: to };
