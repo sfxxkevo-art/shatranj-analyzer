@@ -1,8 +1,8 @@
-const CACHE = 'chessra-v4';
-const ASSETS = ['./', './index.html', './style.css?v=23', './app.js?v=23', './chess.js',
-  './1-sf19.js', './1-sf19.wasm', './manifest.webmanifest', './privacy.html'];
+const CACHE = 'chessra-v5';
+const SHELL = ['./', './index.html', './style.css?v=24', './app.js?v=24', './chess.js', './manifest.webmanifest', './privacy.html'];
+const ENGINE = ['./1-sf19.js', './1-sf19.wasm'];
 self.addEventListener('install', function (e) {
-  e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(ASSETS); }).then(function () { return self.skipWaiting(); }));
+  e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL.concat(ENGINE)); }).then(function () { return self.skipWaiting(); }));
 });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (ks) {
@@ -13,12 +13,23 @@ self.addEventListener('fetch', function (e) {
   var req = e.request;
   if (req.method !== 'GET') return;
   if (new URL(req.url).origin !== self.location.origin) return;
-  e.respondWith(caches.match(req, { ignoreSearch: true }).then(function (hit) {
-    if (hit) return hit;
-    return fetch(req).then(function (resp) {
-      var cp = resp.clone();
-      caches.open(CACHE).then(function (c) { c.put(req, cp); });
-      return resp;
-    });
+  var isEngine = req.url.indexOf('1-sf19') >= 0;
+  if (isEngine) {
+    e.respondWith(caches.match(req, { ignoreSearch: true }).then(function (hit) {
+      if (hit) return hit;
+      return fetch(req).then(function (resp) {
+        var cp = resp.clone();
+        caches.open(CACHE).then(function (c) { c.put(req, cp); });
+        return resp;
+      });
+    }));
+    return;
+  }
+  e.respondWith(fetch(req).then(function (resp) {
+    var cp = resp.clone();
+    caches.open(CACHE).then(function (c) { c.put(req, cp); });
+    return resp;
+  }).catch(function () {
+    return caches.match(req, { ignoreSearch: true });
   }));
 });
