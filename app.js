@@ -419,10 +419,10 @@
       var t = TAGS[row.tag];
       var txt;
       switch (row.tag) {
-        case 'brilliant': txt = 'بريليانت! تضحية صح.'; tipEl.className = 'tip good'; break;
-        case 'best': txt = 'أفضل نقلة ممكنة.'; tipEl.className = 'tip good'; break;
-        case 'excellent': txt = 'نقلة ممتازة.'; tipEl.className = 'tip good'; break;
-        case 'good': txt = 'نقلة جيدة.'; break;
+        case 'brilliant': txt = 'تضحية صح، وضلّيت باللعب.'; tipEl.className = 'tip good'; break;
+        case 'best': txt = 'اختيار المحرك بالضبط.'; tipEl.className = 'tip good'; break;
+        case 'excellent': txt = 'قريبة جداً من الأفضل.'; tipEl.className = 'tip good'; break;
+        case 'good': txt = 'نقلة معقولة.'; break;
         case 'inaccuracy': txt = 'دقة ناقصة: خسّرت حوالي ' + row.loss + ' سنتيبون.'; break;
         case 'mistake': txt = 'خطأ: خسّرت حوالي ' + row.loss + ' سنتيبون.'; tipEl.className = 'tip bad'; break;
         default: txt = 'خطأ فادح: خسّرت حوالي ' + row.loss + ' سنتيبون.'; tipEl.className = 'tip bad';
