@@ -58,6 +58,8 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0b1a2b;font-family:
 #fire-btn{position:fixed;right:74px;bottom:calc(16px + env(safe-area-inset-bottom));pointer-events:auto;width:78px;height:78px;border-radius:50%;border:2px solid rgba(255,120,90,.65);background:radial-gradient(circle at 40% 35%,rgba(255,150,110,.92),rgba(190,50,30,.88));color:#fff;font-size:19px;font-weight:700;line-height:1;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 20px rgba(200,60,30,.45);z-index:5}
 #fire-btn:active{transform:scale(.94);filter:brightness(1.15)}
 
+.credit{font-size:10px;opacity:.45;margin-top:10px;line-height:1.6}
+
 </style>
 </head>
 <body>
@@ -97,9 +99,12 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0b1a2b;font-family:
     <button id="ov-btn">يلا نطير</button>
     <p class="hint" id="ov-hint">عصا يسار = ميلان وارتفاع · شريط يمين = دفع<br>على الكمبيوتر: WASD أو الأسهم، وShift / Space للدفع</p>
   </div>
+  <p class="credit">مجسم الطيارة: «Small Airplane» لـ Vojtěch Balák — رخصة CC BY 3.0 عبر poly.pizza</p>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.137.5/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.137.5/examples/js/loaders/GLTFLoader.js"></script>
+<script src="plane-model.js"></script>
 <script>
 /* طيّارة — flight sim (three.js r149) */
 (function () {
@@ -276,6 +281,56 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0b1a2b;font-family:
   }
   var plane = buildPlane();
   scene.add(plane);
+
+
+  // ---------- licensed aircraft model (CC BY 3.0, poly.pizza) ----------
+  var MODEL_URL = 'https://static.poly.pizza/077afae1-24b7-4bac-a31d-53d367002a04.glb';
+  var gltfSource = null;
+  function prepModel(root, tint, targetLen) {
+    var m = root.clone(true);
+    var box = new T.Box3().setFromObject(m);
+    var size = new T.Vector3(); box.getSize(size);
+    var center = new T.Vector3(); box.getCenter(center);
+    var maxDim = Math.max(size.x, size.y, size.z) || 1;
+    var sc = targetLen / maxDim;
+    var holder = new T.Group();
+    m.scale.setScalar(sc);
+    m.position.set(-center.x * sc, -center.y * sc, -center.z * sc);
+    holder.add(m);
+    if (tint) {
+      holder.traverse(function (o) {
+        if (o.isMesh && o.material) {
+          var mats = Array.isArray(o.material) ? o.material : [o.material];
+          var cloned = mats.map(function (mt) {
+            var c = mt.clone();
+            if (c.color) c.color.lerp(new T.Color(tint), 0.55);
+            return c;
+          });
+          o.material = Array.isArray(o.material) ? cloned : cloned[0];
+        }
+      });
+    }
+    return holder;
+  }
+  function b64ToBuf(b64) {
+    var bin = atob(b64), len = bin.length, u8 = new Uint8Array(len);
+    for (var i = 0; i < len; i++) u8[i] = bin.charCodeAt(i);
+    return u8.buffer;
+  }
+  function loadModel() {
+    if (!T.GLTFLoader || !window.PLANE_GLB_B64) return;
+    try {
+    new T.GLTFLoader().parse(b64ToBuf(window.PLANE_GLB_B64), '', function (gltf) {
+      gltfSource = gltf.scene;
+      var holder = prepModel(gltfSource, null, 11);
+      for (var i = plane.children.length - 1; i >= 0; i--) plane.children[i].visible = false;
+      plane.add(holder);
+      plane.userData.model = holder;
+      gltf.scene.traverse(function (o) { if (o.name && o.name.indexOf('Propeller') === 0 && o.isMesh) plane.userData.modelProp = o; });
+      var sh = plane.userData.shadow; if (sh) sh.scale.setScalar(1.15);
+    }, function () { /* parse failed: keep the procedural plane */ });
+    } catch (e) { /* keep procedural */ }
+  }
 
   // ---------- state ----------
   var S = {
@@ -822,7 +877,8 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0b1a2b;font-family:
       else if (S.pos.y < SEA - 2) crash('نزلت بالبحر');
       plane.position.copy(S.pos);
       plane.quaternion.copy(S.quat);
-      if (plane.userData.prop) plane.userData.prop.rotation.z += (6 + S.throttle * 60) * dt;
+      if (plane.userData.modelProp) plane.userData.modelProp.rotation.z += (6 + S.throttle * 60) * dt * 3;
+      else if (plane.userData.prop) plane.userData.prop.rotation.z += (6 + S.throttle * 60) * dt;
       var sh = plane.userData.shadow;
       if (sh) {
         var gy = terrainH(S.pos.x, S.pos.z);
@@ -867,6 +923,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0b1a2b;font-family:
 
   plane.position.copy(S.pos);
   updateCamera(0, true);
+  loadModel();
   requestAnimationFrame(frame);
 
   if (/[?&]dbg=1/.test(location.search)) window.__dbg = true;
