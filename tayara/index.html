@@ -39,10 +39,10 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0b1a2b;font-family:
 #stick-base{position:absolute;width:132px;height:132px;border-radius:50%;background:rgba(8,20,34,.35);border:1.5px solid rgba(140,200,255,.35);left:24px;bottom:calc(24px + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:center}
 #stick-knob{width:56px;height:56px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#9fd8ff,#2b6fd6);box-shadow:0 4px 14px rgba(0,0,0,.45);transform:translate(0,0)}
 
-#overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 30%,rgba(20,50,85,.92),rgba(6,12,22,.97));padding:20px;z-index:20}
+#overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 30%,rgba(12,30,52,.62),rgba(5,10,18,.88));padding:20px;z-index:20}
 #overlay.hidden{display:none}
 .card{max-width:420px;width:100%;text-align:center;background:rgba(10,24,40,.72);border:1px solid rgba(120,190,255,.28);border-radius:22px;padding:26px 20px;backdrop-filter:blur(10px)}
-.card h1{font-size:34px;letter-spacing:1px;margin-bottom:6px;background:linear-gradient(180deg,#bfe8ff,#4aa3ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.card h1{font-size:36px;letter-spacing:1px;margin-bottom:6px;color:#cdeaff;text-shadow:0 2px 18px rgba(60,170,255,.55)}
 .card p{font-size:14px;line-height:1.7;opacity:.85}
 #ov-btn{margin-top:18px;width:100%;padding:15px;border:none;border-radius:14px;font-size:18px;font-weight:700;color:#03121f;background:linear-gradient(180deg,#8fe4ff,#31a7ff);box-shadow:0 8px 22px rgba(49,167,255,.35)}
 #ov-btn:active{transform:translateY(1px)}
@@ -196,40 +196,72 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0b1a2b;font-family:
   // ---------- aircraft mesh (low-poly, procedural) ----------
   function buildPlane() {
     var g = new T.Group();
-    var body = new T.MeshLambertMaterial({ color: 0xe8edf2 });
-    var dark = new T.MeshLambertMaterial({ color: 0x2b3b4d });
-    var accent = new T.MeshLambertMaterial({ color: 0xd8412f });
-    var glass = new T.MeshPhongMaterial({ color: 0x9fd6ff, transparent: true, opacity: 0.55, shininess: 90 });
+    var body = new T.MeshLambertMaterial({ color: 0xeef2f6 });
+    var dark = new T.MeshLambertMaterial({ color: 0x27313d });
+    var accent = new T.MeshLambertMaterial({ color: 0xd23f2c });
+    var glass = new T.MeshPhongMaterial({ color: 0x7fc4ff, transparent: true, opacity: 0.5, shininess: 110 });
+    var metal = new T.MeshLambertMaterial({ color: 0xa8b4c0 });
 
-    var fus = new T.Mesh(new T.CylinderGeometry(0.42, 0.78, 7.6, 10, 1), body);
-    fus.rotation.x = Math.PI / 2; g.add(fus);
-    var nose = new T.Mesh(new T.ConeGeometry(0.44, 1.9, 10), accent);
-    nose.rotation.x = -Math.PI / 2; nose.position.z = -4.7; g.add(nose);
-    var tail = new T.Mesh(new T.ConeGeometry(0.44, 1.6, 8), body);
-    tail.rotation.x = Math.PI / 2; tail.position.z = 4.5; g.add(tail);
+    // fuselage
+    var fus = new T.Mesh(new T.CylinderGeometry(0.62, 0.78, 8.2, 14, 1), body);
+    fus.rotation.x = Math.PI / 2; fus.position.z = 0.2; g.add(fus);
+    var nose = new T.Mesh(new T.CylinderGeometry(0.62, 0.5, 1.1, 14), body);
+    nose.rotation.x = -Math.PI / 2; nose.position.z = -4.45; g.add(nose);
+    var spinner = new T.Mesh(new T.ConeGeometry(0.5, 1.15, 14), accent);
+    spinner.rotation.x = -Math.PI / 2; spinner.position.z = -5.5; g.add(spinner);
+    var tailCone = new T.Mesh(new T.ConeGeometry(0.62, 1.9, 12), body);
+    tailCone.rotation.x = Math.PI / 2; tailCone.position.z = 5.2; g.add(tailCone);
 
-    var canopy = new T.Mesh(new T.SphereGeometry(0.62, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), glass);
-    canopy.scale.set(0.85, 0.75, 1.7); canopy.position.set(0, 0.42, -1.2); g.add(canopy);
+    // canopy
+    var canopy = new T.Mesh(new T.SphereGeometry(0.6, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), glass);
+    canopy.scale.set(0.9, 0.85, 2.1); canopy.position.set(0, 0.44, -1.5); g.add(canopy);
+    var canopyFrame = new T.Mesh(new T.TorusGeometry(0.52, 0.045, 6, 14, Math.PI), metal);
+    canopyFrame.rotation.y = Math.PI / 2; canopyFrame.position.set(0, 0.46, -1.5); g.add(canopyFrame);
 
-    var wing = new T.Mesh(new T.BoxGeometry(11, 0.16, 1.9), body);
-    wing.position.set(0, -0.05, 0.15); g.add(wing);
-    var wtipL = new T.Mesh(new T.BoxGeometry(1.1, 0.16, 1.9), accent);
-    wtipL.position.set(-5.4, -0.05, 0.15); g.add(wtipL);
-    var wtipR = wtipL.clone(); wtipR.position.x = 5.4; g.add(wtipR);
+    // wings with dihedral
+    function wingHalf(sign) {
+      var w = new T.Group();
+      var panel = new T.Mesh(new T.BoxGeometry(5.6, 0.15, 2.05), body);
+      panel.position.x = sign * 2.9;
+      w.add(panel);
+      var tip = new T.Mesh(new T.BoxGeometry(0.75, 0.16, 1.7), accent);
+      tip.position.x = sign * 5.95; w.add(tip);
+      var strut = new T.Mesh(new T.BoxGeometry(0.09, 0.09, 1.6), metal);
+      strut.position.set(sign * 1.6, -0.28, 0.1); strut.rotation.z = sign * 0.12; w.add(strut);
+      w.rotation.z = sign * -0.055;
+      w.position.set(0, 0.02, -0.55);
+      return w;
+    }
+    g.add(wingHalf(1)); g.add(wingHalf(-1));
 
-    var hstab = new T.Mesh(new T.BoxGeometry(4.2, 0.14, 1.0), body);
-    hstab.position.set(0, 0.1, 3.7); g.add(hstab);
-    var fin = new T.Mesh(new T.BoxGeometry(0.14, 1.5, 1.35), accent);
-    fin.position.set(0, 0.85, 3.75); g.add(fin);
+    // horizontal stabiliser
+    var hstab = new T.Mesh(new T.BoxGeometry(4.4, 0.12, 1.15), body);
+    hstab.position.set(0, 0.12, 4.5); g.add(hstab);
+    var htipL = new T.Mesh(new T.BoxGeometry(0.6, 0.13, 1.0), accent);
+    htipL.position.set(-2.3, 0.12, 4.5); g.add(htipL);
+    var htipR = htipL.clone(); htipR.position.x = 2.3; g.add(htipR);
 
+    // vertical fin (swept)
+    var fin = new T.Mesh(new T.BoxGeometry(0.12, 1.9, 1.05), accent);
+    fin.position.set(0, 1.05, 4.55); fin.rotation.x = -0.18; g.add(fin);
+    var finTop = new T.Mesh(new T.BoxGeometry(0.11, 0.5, 0.62), body);
+    finTop.position.set(0, 2.0, 4.72); finTop.rotation.x = -0.3; g.add(finTop);
+
+    // propeller
     var prop = new T.Group();
-    var blade = new T.Mesh(new T.BoxGeometry(0.16, 2.9, 0.09), dark);
+    var blade = new T.Mesh(new T.BoxGeometry(0.13, 3.3, 0.06), dark);
     prop.add(blade);
     var blade2 = blade.clone(); blade2.rotation.z = Math.PI / 2; prop.add(blade2);
-    var hub = new T.Mesh(new T.SphereGeometry(0.2, 8, 6), dark); prop.add(hub);
-    prop.position.z = -5.7; g.add(prop);
-
+    var hub = new T.Mesh(new T.SphereGeometry(0.16, 8, 6), dark); prop.add(hub);
+    prop.position.z = -6.05; g.add(prop);
     g.userData.prop = prop;
+
+    // fake shadow blob
+    var shadow = new T.Mesh(new T.CircleGeometry(4.2, 18), new T.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22, depthWrite: false }));
+    shadow.rotation.x = -Math.PI / 2;
+    g.userData.shadow = shadow;
+    scene.add(shadow);
+
     return g;
   }
   var plane = buildPlane();
@@ -336,6 +368,12 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0b1a2b;font-family:
 
   // ---------- camera ----------
   var camOff = new T.Vector3(0, 3.2, 12.5);
+  function fitCam() {
+    var a = window.innerWidth / window.innerHeight;
+    if (a < 1) { camOff.set(0, 4.6, 19.5); }
+    else { camOff.set(0, 3.2, 12.5); }
+  }
+  fitCam();
   var camUp = new T.Vector3(0, 1, 0);
   function updateCamera(dt, instant) {
     var desired = camOff.clone().applyQuaternion(S.quat).add(S.pos);
@@ -577,6 +615,15 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0b1a2b;font-family:
       plane.position.copy(S.pos);
       plane.quaternion.copy(S.quat);
       if (plane.userData.prop) plane.userData.prop.rotation.z += (6 + S.throttle * 60) * dt;
+      var sh = plane.userData.shadow;
+      if (sh) {
+        var gy = terrainH(S.pos.x, S.pos.z);
+        var agl = Math.max(0, S.pos.y - gy);
+        sh.position.set(S.pos.x, Math.max(gy, SEA) + 1.2, S.pos.z);
+        var sc = 1 + agl / 260;
+        sh.scale.set(sc, sc, sc);
+        sh.material.opacity = Math.max(0.04, 0.26 - agl / 1400);
+      }
       updateCamera(dt, false);
       updateHUD();
       updateAudio();
@@ -603,6 +650,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0b1a2b;font-family:
 
   function onResize() {
     camera.aspect = window.innerWidth / window.innerHeight;
+    fitCam();
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
   }
