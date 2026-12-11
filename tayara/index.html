@@ -50,6 +50,14 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0b1a2b;font-family:
 #ov-stats{margin-top:12px;font-size:15px;line-height:1.9}
 #ov-stats b{color:#8fe4ff}
 
+#health-wrap{position:absolute;left:50%;transform:translateX(-50%);top:calc(74px + env(safe-area-inset-top));display:flex;flex-direction:column;align-items:center;gap:4px;width:180px}
+#health-bar{width:100%;height:10px;border-radius:6px;background:rgba(8,20,34,.6);border:1px solid rgba(120,190,255,.3);overflow:hidden}
+#health-fill{height:100%;width:100%;background:linear-gradient(90deg,#3ce07a,#8fe4ff);transition:width .15s linear}
+#health-fill.low{background:linear-gradient(90deg,#ff4d4d,#ff9a3c)}
+#kills{font-size:11px;background:rgba(8,20,34,.55);padding:3px 9px;border-radius:8px;border:1px solid rgba(120,190,255,.22)}
+#fire-btn{position:fixed;right:74px;bottom:calc(16px + env(safe-area-inset-bottom));pointer-events:auto;width:78px;height:78px;border-radius:50%;border:2px solid rgba(255,120,90,.65);background:radial-gradient(circle at 40% 35%,rgba(255,150,110,.92),rgba(190,50,30,.88));color:#fff;font-size:19px;font-weight:700;line-height:1;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 20px rgba(200,60,30,.45);z-index:5}
+#fire-btn:active{transform:scale(.94);filter:brightness(1.15)}
+
 </style>
 </head>
 <body>
@@ -63,6 +71,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0b1a2b;font-family:
     <div class="panel"><span class="lbl">نقاط</span><span id="score">0</span></div>
   </div>
   <div id="warn" class="warn hidden">إنذار سقوط</div>
+  <div id="health-wrap"><div id="health-bar"><div id="health-fill"></div></div><span id="kills">٠ إسقاط</span></div>
   <div class="hud-bottom">
     <div id="thr-wrap">
       <div class="thr-label">دفع</div>
@@ -70,6 +79,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0b1a2b;font-family:
       <div id="thr-val">0%</div>
     </div>
     <div id="rings">حلقات ٠/٠</div>
+    <button id="fire-btn" class="hidden">نار</button>
   </div>
 </div>
 
@@ -520,11 +530,188 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0b1a2b;font-family:
     src.connect(lp); lp.connect(g); g.connect(AC.destination); src.start();
   }
 
+
+  // ---------- combat ----------
+  var C = { hp: 100, kills: 0, ground: 0, bullets: [], ebullets: [], enemies: [], targets: [], booms: [], firing: false, lastShot: 0, lastSpawn: 0 };
+  var bulletGeo = new T.BoxGeometry(0.32, 0.32, 4.5);
+  var bulletMat = new T.MeshBasicMaterial({ color: 0xffe066 });
+  var ebulletMat = new T.MeshBasicMaterial({ color: 0xff7a4d });
+  var eBodyMat = new T.MeshLambertMaterial({ color: 0x39485a });
+  var eAccMat = new T.MeshLambertMaterial({ color: 0x8f1f1f });
+  var tgtMat = new T.MeshLambertMaterial({ color: 0x6f6f6a });
+  var tgtMat2 = new T.MeshLambertMaterial({ color: 0x8a8f7a });
+  var tgtMat3 = new T.MeshLambertMaterial({ color: 0xb03a2a });
+  var boomMat = new T.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.9, depthWrite: false });
+
+  function buildEnemyPlane() {
+    var g = new T.Group();
+    var fus = new T.Mesh(new T.CylinderGeometry(0.5, 0.68, 6.6, 10), eBodyMat);
+    fus.rotation.x = Math.PI / 2; g.add(fus);
+    var nose = new T.Mesh(new T.ConeGeometry(0.5, 1.5, 10), eAccMat);
+    nose.rotation.x = -Math.PI / 2; nose.position.z = -3.9; g.add(nose);
+    var wing = new T.Mesh(new T.BoxGeometry(9.0, 0.14, 1.7), eBodyMat);
+    wing.position.z = -0.3; g.add(wing);
+    var tipL = new T.Mesh(new T.BoxGeometry(0.7, 0.15, 1.4), eAccMat); tipL.position.set(-4.4, 0, -0.3); g.add(tipL);
+    var tipR = tipL.clone(); tipR.position.x = 4.4; g.add(tipR);
+    var fin = new T.Mesh(new T.BoxGeometry(0.12, 1.5, 0.95), eAccMat); fin.position.set(0, 0.85, 3.6); g.add(fin);
+    var hs = new T.Mesh(new T.BoxGeometry(3.6, 0.12, 0.95), eBodyMat); hs.position.set(0, 0.1, 3.6); g.add(hs);
+    return g;
+  }
+  function buildTarget() {
+    var g = new T.Group();
+    var base = new T.Mesh(new T.CylinderGeometry(9, 11, 7, 8), tgtMat); base.position.y = 3.5; g.add(base);
+    var tower = new T.Mesh(new T.CylinderGeometry(4, 5.5, 14, 8), tgtMat2); tower.position.y = 14; g.add(tower);
+    var top = new T.Mesh(new T.BoxGeometry(7, 2, 7), tgtMat3); top.position.y = 22; g.add(top);
+    return g;
+  }
+  function spawnTargets() {
+    for (var i = 0; i < C.targets.length; i++) scene.remove(C.targets[i].mesh);
+    C.targets.length = 0;
+    for (var k = 0; k < 14; k++) {
+      var ang = Math.random() * Math.PI * 2, rad = 700 + Math.random() * 2200;
+      var x = Math.sin(ang) * rad, z = Math.cos(ang) * rad;
+      var y = terrainH(x, z);
+      if (y < SEA + 4) continue;
+      var m = buildTarget();
+      m.position.set(x, y, z);
+      m.rotation.y = Math.random() * Math.PI;
+      scene.add(m);
+      C.targets.push({ mesh: m, alive: true, hp: 2 });
+    }
+  }
+  function explode(pos, scale) {
+    var m = new T.Mesh(new T.SphereGeometry(1, 10, 8), boomMat.clone());
+    m.position.copy(pos); m.scale.setScalar(scale * 2);
+    scene.add(m);
+    C.booms.push({ mesh: m, t: 0, life: 0.65, scale: scale });
+    if (AC) {
+      var len = Math.floor(AC.sampleRate * 0.5);
+      var buf = AC.createBuffer(1, len, AC.sampleRate);
+      var d = buf.getChannelData(0);
+      for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.4);
+      var src = AC.createBufferSource(); src.buffer = buf;
+      var g = AC.createGain(); g.gain.value = 0.35;
+      var lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900;
+      src.connect(lp); lp.connect(g); g.connect(AC.destination); src.start();
+    }
+  }
+  function spawnEnemy() {
+    var fwd = new T.Vector3(0, 0, -1).applyQuaternion(S.quat);
+    var m = buildEnemyPlane();
+    var p = S.pos.clone().addScaledVector(fwd, 1100).add(new T.Vector3((Math.random() - 0.5) * 600, (Math.random() - 0.5) * 220 + 60, (Math.random() - 0.5) * 600));
+    p.y = Math.max(terrainH(p.x, p.z) + 120, p.y);
+    m.position.copy(p);
+    scene.add(m);
+    C.enemies.push({ mesh: m, hp: 3, vel: new T.Vector3(0, 0, 0), speed: 95 + Math.random() * 35, lastShot: 0, quat: new T.Quaternion() });
+  }
+  function fireGun(now) {
+    if (now - C.lastShot < 0.115) return;
+    C.lastShot = now;
+    var fwd = new T.Vector3(0, 0, -1).applyQuaternion(S.quat);
+    var b = new T.Mesh(bulletGeo, bulletMat);
+    b.position.copy(S.pos).addScaledVector(fwd, 6.5);
+    b.quaternion.copy(S.quat);
+    scene.add(b);
+    C.bullets.push({ mesh: b, vel: S.vel.clone().addScaledVector(fwd, 560), life: 2.2 });
+    if (AC) { var o = AC.createOscillator(), g = AC.createGain(); o.type = 'square'; o.frequency.value = 220; g.gain.setValueAtTime(0.05, AC.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + 0.08); o.connect(g); g.connect(AC.destination); o.start(); o.stop(AC.currentTime + 0.09); }
+  }
+  function updateCombat(dt, now) {
+    var fwd = new T.Vector3(0, 0, -1).applyQuaternion(S.quat);
+    if (C.firing) fireGun(now);
+
+    // player bullets
+    for (var i = C.bullets.length - 1; i >= 0; i--) {
+      var b = C.bullets[i];
+      b.mesh.position.addScaledVector(b.vel, dt);
+      b.life -= dt;
+      var dead = b.life <= 0;
+      if (!dead) {
+        for (var e = 0; e < C.enemies.length; e++) {
+          if (C.enemies[e].mesh.position.distanceTo(b.mesh.position) < 9) {
+            C.enemies[e].hp--; dead = true;
+            if (C.enemies[e].hp <= 0) {
+              explode(C.enemies[e].mesh.position, 9);
+              scene.remove(C.enemies[e].mesh);
+              C.enemies.splice(e, 1); C.kills++; S.score += 250;
+            } else explode(b.mesh.position, 2.5);
+            break;
+          }
+        }
+      }
+      if (!dead) {
+        for (var t = 0; t < C.targets.length; t++) {
+          var tg = C.targets[t];
+          if (!tg.alive) continue;
+          var d = tg.mesh.position.clone(); d.y += 12;
+          if (d.distanceTo(b.mesh.position) < 14) {
+            tg.hp--; dead = true;
+            if (tg.hp <= 0) { tg.alive = false; explode(d, 12); scene.remove(tg.mesh); C.ground++; S.score += 150; }
+            else explode(b.mesh.position, 3);
+            break;
+          }
+        }
+      }
+      if (dead) { scene.remove(b.mesh); C.bullets.splice(i, 1); }
+    }
+
+    // enemies
+    for (var k = C.enemies.length - 1; k >= 0; k--) {
+      var en = C.enemies[k];
+      var toP = S.pos.clone().sub(en.mesh.position);
+      var dist = toP.length();
+      if (dist > 3200) { scene.remove(en.mesh); C.enemies.splice(k, 1); continue; }
+      var dir = toP.normalize();
+      en.mesh.position.addScaledVector(dir, en.speed * dt);
+      var m = new T.Matrix4().lookAt(en.mesh.position, S.pos, new T.Vector3(0, 1, 0));
+      var q = new T.Quaternion().setFromRotationMatrix(m);
+      en.mesh.quaternion.slerp(q, Math.min(1, dt * 1.6));
+      if (dist < 750 && now - en.lastShot > 1.4) {
+        en.lastShot = now;
+        var ef = new T.Vector3(0, 0, -1).applyQuaternion(en.mesh.quaternion);
+        var eb = new T.Mesh(bulletGeo, ebulletMat);
+        eb.position.copy(en.mesh.position).addScaledVector(ef, 6);
+        scene.add(eb);
+        var aim = S.pos.clone().sub(eb.position).normalize();
+        C.ebullets.push({ mesh: eb, vel: aim.multiplyScalar(420), life: 3 });
+      }
+      if (dist < 18) {
+        explode(en.mesh.position, 8); scene.remove(en.mesh); C.enemies.splice(k, 1);
+        C.hp -= 30;
+      }
+    }
+
+    // enemy bullets
+    for (var j = C.ebullets.length - 1; j >= 0; j--) {
+      var eb2 = C.ebullets[j];
+      eb2.mesh.position.addScaledVector(eb2.vel, dt);
+      eb2.life -= dt;
+      var gone = eb2.life <= 0;
+      if (!gone && eb2.mesh.position.distanceTo(S.pos) < 7) { gone = true; C.hp -= 7; explode(eb2.mesh.position, 2.5); }
+      if (gone) { scene.remove(eb2.mesh); C.ebullets.splice(j, 1); }
+    }
+
+    // explosions
+    for (var n = C.booms.length - 1; n >= 0; n--) {
+      var bo = C.booms[n];
+      bo.t += dt;
+      var f = bo.t / bo.life;
+      bo.mesh.scale.setScalar(bo.scale * (1 + f * 3.5));
+      bo.mesh.material.opacity = Math.max(0, 0.9 * (1 - f));
+      if (bo.t >= bo.life) { scene.remove(bo.mesh); C.booms.splice(n, 1); }
+    }
+
+    // spawning
+    if (now - C.lastSpawn > 7 && C.enemies.length < 3) { C.lastSpawn = now; spawnEnemy(); }
+    if (C.hp <= 0 && S.alive) crash('أسقطوك');
+  }
+
   // ---------- HUD ----------
   var elSpd = document.getElementById('spd'), elAlt = document.getElementById('alt'),
       elScore = document.getElementById('score'), elWarn = document.getElementById('warn'),
       elThrFill = document.getElementById('thr-fill'), elThrVal = document.getElementById('thr-val'),
-      elRings = document.getElementById('rings');
+      elRings = document.getElementById('rings'),
+      elHpFill = document.getElementById('health-fill'), elKills = document.getElementById('kills'),
+      elFire = document.getElementById('fire-btn');
   var hudEl = document.getElementById('hud'), stickEl = document.getElementById('stick-zone');
 
   function updateHUD() {
@@ -534,6 +721,10 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0b1a2b;font-family:
     elThrFill.style.height = Math.round(S.throttle * 100) + '%';
     elThrVal.textContent = Math.round(S.throttle * 100) + '%';
     elRings.textContent = 'حلقات ' + S.rings + '/' + S.ringsTotal;
+    var hpf = Math.max(0, C.hp) / 100;
+    elHpFill.style.width = (hpf * 100) + '%';
+    elHpFill.classList.toggle('low', hpf < 0.35);
+    elKills.textContent = C.kills + ' إسقاط · ' + C.ground + ' هدف أرضي';
     var lowAlt = (S.pos.y - terrainH(S.pos.x, S.pos.z)) < 60;
     elWarn.classList.toggle('hidden', !(stalled || lowAlt));
     elWarn.textContent = stalled ? 'سقوط — اسحب للتحت' : 'قريب من الأرض — اطلع';
@@ -568,8 +759,9 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0b1a2b;font-family:
     ovTitle.textContent = 'طاحت الطيارة';
     ovSub.textContent = reason || 'ارتطمت بالأرض';
     ovStats.classList.remove('hidden');
-    ovStats.innerHTML = 'نقاط: <b>' + S.score + '</b><br>حلقات: <b>' + S.rings + '/' + S.ringsTotal + '</b><br>أعلى سرعة: <b>' + Math.round(S.best * 3.6) + ' كم/س</b>';
+    ovStats.innerHTML = 'نقاط: <b>' + S.score + '</b><br>إسقاطات: <b>' + C.kills + '</b> · أهداف أرضية: <b>' + C.ground + '</b><br>حلقات: <b>' + S.rings + '/' + S.ringsTotal + '</b><br>أعلى سرعة: <b>' + Math.round(S.best * 3.6) + ' كم/س</b>';
     ovBtn.textContent = 'جرّب من جديد';
+    C.firing = false;
     ovHint.textContent = 'عصا يسار = ميلان وارتفاع · شريط يمين = دفع';
     overlay.classList.remove('hidden');
   }
@@ -583,18 +775,33 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0b1a2b;font-family:
     S.alive = true; S.t = 0;
     input.pitch = input.roll = input.yaw = 0;
     buildCourse();
+    C.hp = 100; C.kills = 0; C.ground = 0; C.firing = false; C.lastShot = 0; C.lastSpawn = 0;
+    for (var bi = 0; bi < C.bullets.length; bi++) scene.remove(C.bullets[bi].mesh);
+    for (var ei = 0; ei < C.ebullets.length; ei++) scene.remove(C.ebullets[ei].mesh);
+    for (var ni = 0; ni < C.enemies.length; ni++) scene.remove(C.enemies[ni].mesh);
+    for (var oi = 0; oi < C.booms.length; oi++) scene.remove(C.booms[oi].mesh);
+    C.bullets.length = 0; C.ebullets.length = 0; C.enemies.length = 0; C.booms.length = 0;
+    spawnTargets();
     updateCamera(0, true);
     if (start) {
       S.started = true;
       overlay.classList.add('hidden');
       hudEl.classList.remove('hidden');
       stickEl.classList.remove('hidden');
+      elFire.classList.remove('hidden');
       initAudio();
       if (AC && AC.state === 'suspended') AC.resume();
     }
   }
 
   ovBtn.addEventListener('click', function () { resetGame(true); });
+
+  elFire.addEventListener('touchstart', function (e) { C.firing = true; e.preventDefault(); }, { passive: false });
+  elFire.addEventListener('touchend', function () { C.firing = false; });
+  elFire.addEventListener('mousedown', function (e) { C.firing = true; e.preventDefault(); });
+  window.addEventListener('mouseup', function () { C.firing = false; });
+  window.addEventListener('keydown', function (e) { if (e.code === 'KeyF' || e.code === 'Enter') C.firing = true; });
+  window.addEventListener('keyup', function (e) { if (e.code === 'KeyF' || e.code === 'Enter') C.firing = false; });
 
   // ---------- loop ----------
   var last = performance.now(); var __frames = 0;
@@ -608,6 +815,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0b1a2b;font-family:
       keyboardInput(dt);
       stepPhysics(dt);
       checkRings();
+      updateCombat(dt, S.t);
       if (speedNow > S.best) S.best = speedNow;
       var gh = terrainH(S.pos.x, S.pos.z);
       if (S.pos.y < gh + 3) crash('لمست الأرض');
@@ -671,7 +879,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0b1a2b;font-family:
   if (/[?&]auto=1/.test(location.search)) { setTimeout(function(){ resetGame(true); }, 120); }
 
   // expose a little state for automated checks
-  window.__plane = { S: S, input: input, resetGame: resetGame, get frames() { return __frames; }, get spd() { return speedNow; }, get alpha() { return alphaNow; } };
+  window.__plane = { S: S, input: input, C: C, resetGame: resetGame, get frames() { return __frames; }, get spd() { return speedNow; }, get alpha() { return alphaNow; } };
 })();
 
 </script>
