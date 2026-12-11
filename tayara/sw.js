@@ -1,9 +1,12 @@
-const CACHE = 'tayara-v2';
-const CDN = 'https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js';
-const FILES = ['./', './index.html'];
+const CACHE = 'tayara-v3';
+const CDN = [
+  'https://cdn.jsdelivr.net/npm/three@0.137.5/build/three.min.js',
+  'https://cdn.jsdelivr.net/npm/three@0.137.5/examples/js/loaders/GLTFLoader.js'
+];
+const FILES = ['./', './index.html', './plane-model.js'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c =>
-    c.addAll(FILES).then(() => c.add(CDN).catch(() => {})).then(() => self.skipWaiting())
+    c.addAll(FILES).then(() => Promise.all(CDN.map(u => c.add(u).catch(() => {})))).then(() => self.skipWaiting())
   ));
 });
 self.addEventListener('activate', e => {
