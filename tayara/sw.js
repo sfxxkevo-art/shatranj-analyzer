@@ -1,4 +1,4 @@
-const CACHE = 'tayara-v1';
+const CACHE = 'tayara-v2';
 const CDN = 'https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js';
 const FILES = ['./', './index.html'];
 self.addEventListener('install', e => {
