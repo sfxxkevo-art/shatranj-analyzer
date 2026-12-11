@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b1a2b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script>window.onerror=function(m,src,l){document.title='ERR: '+m+' @'+l;};</script>
+<title>طيّارة — محاكي طيران</title>
+<link rel="manifest" href="data:application/manifest+json;charset=utf-8,%7B%22name%22%3A%20%22%D8%B7%D9%8A%D9%91%D8%A7%D8%B1%D8%A9%20%E2%80%94%20%D9%85%D8%AD%D8%A7%D9%83%D9%8A%20%D8%B7%D9%8A%D8%B1%D8%A7%D9%86%22%2C%20%22short_name%22%3A%20%22%D8%B7%D9%8A%D9%91%D8%A7%D8%B1%D8%A9%22%2C%20%22start_url%22%3A%20%22./%22%2C%20%22display%22%3A%20%22fullscreen%22%2C%20%22orientation%22%3A%20%22landscape%22%2C%20%22background_color%22%3A%20%22%230b1a2b%22%2C%20%22theme_color%22%3A%20%22%230b1a2b%22%7D">
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden;background:#0b1a2b;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,Arial,sans-serif;color:#eaf3ff;user-select:none;touch-action:none}
+#game{position:fixed;inset:0}
+#game canvas{display:block;width:100%;height:100%}
+.hidden{display:none!important}
+
+#hud{position:fixed;inset:0;pointer-events:none;padding:calc(10px + env(safe-area-inset-top)) 12px calc(10px + env(safe-area-inset-bottom))}
+.hud-top{display:flex;gap:8px;justify-content:space-between}
+.panel{background:rgba(8,20,34,.55);border:1px solid rgba(120,190,255,.25);border-radius:12px;padding:6px 10px;display:flex;flex-direction:column;align-items:center;min-width:74px;backdrop-filter:blur(6px)}
+.panel .lbl{font-size:11px;opacity:.7}
+.panel span:nth-child(2){font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+.panel .unit{font-size:10px;opacity:.6}
+
+.warn{position:absolute;left:50%;top:22%;transform:translateX(-50%);background:rgba(200,40,40,.85);padding:8px 18px;border-radius:10px;font-weight:700;letter-spacing:.5px;animation:blink .7s infinite alternate}
+@keyframes blink{from{opacity:.45}to{opacity:1}}
+
+.hud-bottom{position:absolute;left:0;right:0;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;justify-content:space-between;align-items:flex-end;padding:0 14px}
+#thr-wrap{display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:auto;touch-action:none;padding:6px}
+.thr-label{font-size:11px;opacity:.75}
+#thr-track{width:34px;height:130px;border-radius:17px;background:rgba(8,20,34,.6);border:1px solid rgba(120,190,255,.3);display:flex;align-items:flex-end;overflow:hidden}
+#thr-fill{width:100%;height:0%;background:linear-gradient(180deg,#63e0ff,#2b7cff);transition:height .06s linear}
+#thr-val{font-size:11px;opacity:.8;font-variant-numeric:tabular-nums}
+#rings{background:rgba(8,20,34,.55);border:1px solid rgba(120,190,255,.25);border-radius:12px;padding:8px 12px;font-size:13px}
+
+#stick-zone{position:fixed;left:0;bottom:0;width:52%;height:62%;touch-action:none}
+#stick-base{position:absolute;width:132px;height:132px;border-radius:50%;background:rgba(8,20,34,.35);border:1.5px solid rgba(140,200,255,.35);left:24px;bottom:calc(24px + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:center}
+#stick-knob{width:56px;height:56px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#9fd8ff,#2b6fd6);box-shadow:0 4px 14px rgba(0,0,0,.45);transform:translate(0,0)}
+
+#overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 30%,rgba(20,50,85,.92),rgba(6,12,22,.97));padding:20px;z-index:20}
+#overlay.hidden{display:none}
+.card{max-width:420px;width:100%;text-align:center;background:rgba(10,24,40,.72);border:1px solid rgba(120,190,255,.28);border-radius:22px;padding:26px 20px;backdrop-filter:blur(10px)}
+.card h1{font-size:34px;letter-spacing:1px;margin-bottom:6px;background:linear-gradient(180deg,#bfe8ff,#4aa3ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.card p{font-size:14px;line-height:1.7;opacity:.85}
+#ov-btn{margin-top:18px;width:100%;padding:15px;border:none;border-radius:14px;font-size:18px;font-weight:700;color:#03121f;background:linear-gradient(180deg,#8fe4ff,#31a7ff);box-shadow:0 8px 22px rgba(49,167,255,.35)}
+#ov-btn:active{transform:translateY(1px)}
+.hint{margin-top:14px;font-size:12px;opacity:.6;line-height:1.8}
+#ov-stats{margin-top:12px;font-size:15px;line-height:1.9}
+#ov-stats b{color:#8fe4ff}
+
+</style>
+</head>
+<body>
+<div id="game"></div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div class="hud-top">
+    <div class="panel"><span class="lbl">سرعة</span><span id="spd">0</span><span class="unit">كم/س</span></div>
+    <div class="panel"><span class="lbl">ارتفاع</span><span id="alt">0</span><span class="unit">م</span></div>
+    <div class="panel"><span class="lbl">نقاط</span><span id="score">0</span></div>
+  </div>
+  <div id="warn" class="warn hidden">إنذار سقوط</div>
+  <div class="hud-bottom">
+    <div id="thr-wrap">
+      <div class="thr-label">دفع</div>
+      <div id="thr-track"><div id="thr-fill"></div></div>
+      <div id="thr-val">0%</div>
+    </div>
+    <div id="rings">حلقات ٠/٠</div>
+  </div>
+</div>
+
+<!-- joystick -->
+<div id="stick-zone" class="hidden">
+  <div id="stick-base"><div id="stick-knob"></div></div>
+</div>
+
+<!-- start / crash screens -->
+<div id="overlay">
+  <div class="card">
+    <h1 id="ov-title">طيّارة</h1>
+    <p id="ov-sub">محاكي طيران بفيزياء حقيقية</p>
+    <div id="ov-stats" class="hidden"></div>
+    <button id="ov-btn">يلا نطير</button>
+    <p class="hint" id="ov-hint">عصا يسار = ميلان وارتفاع · شريط يمين = دفع<br>على الكمبيوتر: WASD أو الأسهم، وShift / Space للدفع</p>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script>
+/* طيّارة — flight sim (three.js r149) */
+(function () {
+  'use strict';
+  var T = THREE;
+
+  // ---------- renderer / scene ----------
+  var renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.outputEncoding = T.sRGBEncoding;
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.02;
+  document.getElementById('game').appendChild(renderer.domElement);
+
+  var scene = new T.Scene();
+  var SKY_TOP = new T.Color(0x2f6fb5), SKY_BOT = new T.Color(0xbfd9ef);
+  scene.background = new T.Color(0x9dc4e4);
+  scene.fog = new T.Fog(0xc9dcec, 2200, 9500);
+
+  var camera = new T.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.6, 14000);
+
+  var hemi = new T.HemisphereLight(0xd2e8ff, 0x41502f, 0.5); scene.add(hemi);
+  var sun = new T.DirectionalLight(0xfff3dc, 0.9); sun.position.set(700, 1100, 500); scene.add(sun);
+
+  // sky dome
+  (function sky() {
+    var g = new T.SphereGeometry(9500, 24, 14);
+    var ps = g.attributes.position, cs = [];
+    var top = new T.Color(0x2b6bb4), bot = new T.Color(0xe6eef6), c = new T.Color();
+    for (var i = 0; i < ps.count; i++) {
+      var t = Math.max(0, Math.min(1, (ps.getY(i) / 9500 + 0.08) / 0.9));
+      c.copy(bot).lerp(top, Math.pow(t, 0.75));
+      cs.push(c.r, c.g, c.b);
+    }
+    g.setAttribute('color', new T.Float32BufferAttribute(cs, 3));
+    var m = new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide, fog: false, depthWrite: false });
+    var mesh = new T.Mesh(g, m);
+    scene.add(mesh);
+  })();
+
+  // ---------- terrain ----------
+  var WORLD = 9000;
+  function terrainH(x, z) {
+    var h = 0;
+    h += 78 * Math.sin(x * 0.00042 + 0.7) * Math.cos(z * 0.00037 - 0.4);
+    h += 44 * Math.sin(x * 0.00115 - 1.1) * Math.sin(z * 0.00098 + 2.0);
+    h += 17 * Math.sin((x + z) * 0.0026 + 0.3);
+    h += 7 * Math.cos(x * 0.0062) * Math.sin(z * 0.0055);
+    h += 120;                       // sea level base
+    return h;
+  }
+  var SEA = 120;
+
+  var tGeo = new T.PlaneGeometry(WORLD, WORLD, 150, 150);
+  tGeo.rotateX(-Math.PI / 2);
+  var pos = tGeo.attributes.position, colors = [];
+  var cSand = new T.Color(0xc9b483), cGrass = new T.Color(0x4e7c3a),
+      cDark = new T.Color(0x2f5a2a), cRock = new T.Color(0x7d7466), cSnow = new T.Color(0xeef3f7);
+  for (var i = 0; i < pos.count; i++) {
+    var x = pos.getX(i), z = pos.getZ(i);
+    var y = terrainH(x, z);
+    pos.setY(i, y);
+    var hh = y - SEA;
+    var c = new T.Color();
+    if (hh < 6) c.copy(cSand);
+    else if (hh < 55) c.copy(cGrass).lerp(cDark, Math.min(1, hh / 70));
+    else if (hh < 130) c.copy(cGrass).lerp(cRock, Math.min(1, (hh - 55) / 90));
+    else c.copy(cRock).lerp(cSnow, Math.min(1, (hh - 130) / 90));
+    var j = 0.92 + 0.16 * Math.sin(x * 0.13 + z * 0.07);
+    colors.push(c.r * j, c.g * j, c.b * j);
+  }
+  tGeo.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+  tGeo.computeVertexNormals();
+  var terrain = new T.Mesh(tGeo, new T.MeshLambertMaterial({ vertexColors: true }));
+  scene.add(terrain);
+
+  var sea = new T.Mesh(
+    new T.PlaneGeometry(WORLD * 1.6, WORLD * 1.6),
+    new T.MeshLambertMaterial({ color: 0x2f6f9e, transparent: true, opacity: 0.92 })
+  );
+  sea.rotation.x = -Math.PI / 2; sea.position.y = SEA - 1; scene.add(sea);
+
+  // ---------- clouds ----------
+  (function clouds() {
+    var cv = document.createElement('canvas'); cv.width = cv.height = 128;
+    var g = cv.getContext('2d');
+    var grd = g.createRadialGradient(64, 64, 4, 64, 64, 62);
+    grd.addColorStop(0, 'rgba(255,255,255,0.95)');
+    grd.addColorStop(0.5, 'rgba(255,255,255,0.55)');
+    grd.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grd; g.fillRect(0, 0, 128, 128);
+    var tex = new T.CanvasTexture(cv);
+    var mat = new T.SpriteMaterial({ map: tex, transparent: true, opacity: 0.85, depthWrite: false });
+    for (var i = 0; i < 70; i++) {
+      var s = new T.Sprite(mat);
+      var sc = 260 + Math.random() * 520;
+      s.scale.set(sc, sc * 0.62, 1);
+      s.position.set((Math.random() - 0.5) * WORLD, SEA + 260 + Math.random() * 900, (Math.random() - 0.5) * WORLD);
+      scene.add(s);
+    }
+  })();
+
+  // ---------- aircraft mesh (low-poly, procedural) ----------
+  function buildPlane() {
+    var g = new T.Group();
+    var body = new T.MeshLambertMaterial({ color: 0xe8edf2 });
+    var dark = new T.MeshLambertMaterial({ color: 0x2b3b4d });
+    var accent = new T.MeshLambertMaterial({ color: 0xd8412f });
+    var glass = new T.MeshPhongMaterial({ color: 0x9fd6ff, transparent: true, opacity: 0.55, shininess: 90 });
+
+    var fus = new T.Mesh(new T.CylinderGeometry(0.42, 0.78, 7.6, 10, 1), body);
+    fus.rotation.x = Math.PI / 2; g.add(fus);
+    var nose = new T.Mesh(new T.ConeGeometry(0.44, 1.9, 10), accent);
+    nose.rotation.x = -Math.PI / 2; nose.position.z = -4.7; g.add(nose);
+    var tail = new T.Mesh(new T.ConeGeometry(0.44, 1.6, 8), body);
+    tail.rotation.x = Math.PI / 2; tail.position.z = 4.5; g.add(tail);
+
+    var canopy = new T.Mesh(new T.SphereGeometry(0.62, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), glass);
+    canopy.scale.set(0.85, 0.75, 1.7); canopy.position.set(0, 0.42, -1.2); g.add(canopy);
+
+    var wing = new T.Mesh(new T.BoxGeometry(11, 0.16, 1.9), body);
+    wing.position.set(0, -0.05, 0.15); g.add(wing);
+    var wtipL = new T.Mesh(new T.BoxGeometry(1.1, 0.16, 1.9), accent);
+    wtipL.position.set(-5.4, -0.05, 0.15); g.add(wtipL);
+    var wtipR = wtipL.clone(); wtipR.position.x = 5.4; g.add(wtipR);
+
+    var hstab = new T.Mesh(new T.BoxGeometry(4.2, 0.14, 1.0), body);
+    hstab.position.set(0, 0.1, 3.7); g.add(hstab);
+    var fin = new T.Mesh(new T.BoxGeometry(0.14, 1.5, 1.35), accent);
+    fin.position.set(0, 0.85, 3.75); g.add(fin);
+
+    var prop = new T.Group();
+    var blade = new T.Mesh(new T.BoxGeometry(0.16, 2.9, 0.09), dark);
+    prop.add(blade);
+    var blade2 = blade.clone(); blade2.rotation.z = Math.PI / 2; prop.add(blade2);
+    var hub = new T.Mesh(new T.SphereGeometry(0.2, 8, 6), dark); prop.add(hub);
+    prop.position.z = -5.7; g.add(prop);
+
+    g.userData.prop = prop;
+    return g;
+  }
+  var plane = buildPlane();
+  scene.add(plane);
+
+  // ---------- state ----------
+  var S = {
+    pos: new T.Vector3(0, SEA + 420, 1200),
+    vel: new T.Vector3(0, 0, -95),
+    quat: new T.Quaternion(),
+    throttle: 0.7,
+    score: 0, rings: 0, ringsTotal: 0,
+    alive: true, started: false, t: 0, best: 0
+  };
+  var P = { mass: 1150, S: 17, CL0: 0.18, CLa: 5.1, CD0: 0.029, k: 0.052, Tmax: 8200, stall: 0.30 };
+
+  // ---------- rings course ----------
+  var ringsGroup = new T.Group(); scene.add(ringsGroup);
+  var ringList = [];
+  var ringMat = new T.MeshLambertMaterial({ color: 0x3fd8ff, emissive: 0x0d5c78 });
+  var ringMatDone = new T.MeshLambertMaterial({ color: 0x2f8f5a, emissive: 0x123d24 });
+  function buildCourse() {
+    while (ringsGroup.children.length) ringsGroup.remove(ringsGroup.children[0]);
+    ringList.length = 0;
+    var p = new T.Vector3(0, SEA + 400, 900);
+    var heading = Math.PI;
+    for (var i = 0; i < 12; i++) {
+      heading += (Math.random() - 0.5) * 1.0;
+      var dist = 850 + Math.random() * 420;
+      p = p.clone().add(new T.Vector3(Math.sin(heading) * dist, (Math.random() - 0.5) * 200, -Math.cos(heading) * dist));
+      p.y = Math.max(SEA + 130, Math.min(SEA + 900, p.y));
+      var normal = new T.Vector3(Math.sin(heading), 0, -Math.cos(heading)).normalize();
+      var ring = new T.Mesh(new T.TorusGeometry(36, 2.8, 6, 28), ringMat);
+      ring.position.copy(p);
+      ring.lookAt(p.clone().add(normal));
+      ringsGroup.add(ring);
+      ringList.push({ mesh: ring, pos: p.clone(), normal: normal.clone(), done: false });
+    }
+    S.ringsTotal = ringList.length;
+    S.rings = 0;
+  }
+  buildCourse();
+
+  // ---------- physics ----------
+  var G = 9.81, RHO = 1.225;
+  var AX = new T.Vector3(1, 0, 0), AY = new T.Vector3(0, 1, 0), AZ = new T.Vector3(0, 0, 1);
+  var input = { pitch: 0, roll: 0, yaw: 0 };
+  var _v = new T.Vector3(), _f = new T.Vector3(), _u = new T.Vector3(), _d = new T.Vector3(), _t = new T.Vector3();
+  var alphaNow = 0, speedNow = 0, stalled = false;
+
+  function stepPhysics(dt) {
+    var q = S.quat;
+    var fwd = _f.set(0, 0, -1).applyQuaternion(q);
+    var up = _u.set(0, 1, 0).applyQuaternion(q);
+    var inv = q.clone().conjugate();
+    var v = S.vel;
+    var speed = v.length();
+    speedNow = speed;
+    var alpha = 0, beta = 0;
+    if (speed > 0.8) {
+      var vBody = _t.copy(v).applyQuaternion(inv);
+      alpha = Math.atan2(-vBody.y, -vBody.z);
+      beta = Math.asin(Math.max(-1, Math.min(1, vBody.x / speed)));
+    }
+    alphaNow = alpha;
+    var qdyn = 0.5 * RHO * speed * speed;
+    var CL = P.CL0 + P.CLa * alpha;
+    stalled = Math.abs(alpha) > P.stall;
+    if (stalled) {
+      var over = Math.abs(alpha) - P.stall;
+      CL = Math.sign(alpha) * (P.CL0 + P.CLa * P.stall) * Math.max(0.2, 1 - over * 3.0);
+    }
+    var CD = P.CD0 + P.k * CL * CL + 1.15 * beta * beta;
+    var lift = qdyn * P.S * CL;
+    var drag = qdyn * P.S * CD;
+    var vdir = speed > 0.8 ? _v.copy(v).normalize() : _v.copy(fwd);
+    var liftDir = _d.copy(up).addScaledVector(vdir, -up.dot(vdir));
+    if (liftDir.lengthSq() < 1e-6) liftDir.copy(up);
+    liftDir.normalize();
+
+    var fx = 0, fy = -G * P.mass, fz = 0;
+    fx += liftDir.x * lift - vdir.x * drag + fwd.x * S.throttle * P.Tmax;
+    fy += liftDir.y * lift - vdir.y * drag + fwd.y * S.throttle * P.Tmax;
+    fz += liftDir.z * lift - vdir.z * drag + fwd.z * S.throttle * P.Tmax;
+    v.x += (fx / P.mass) * dt; v.y += (fy / P.mass) * dt; v.z += (fz / P.mass) * dt;
+
+    // control authority falls with airspeed
+    var auth = Math.max(0.16, Math.min(1, speed / 95));
+    var pitchRate = input.pitch * 1.25 * auth;
+    var rollRate = input.roll * 2.1 * auth;
+    var yawRate = input.yaw * 0.55 * auth;
+    // natural stability: nose follows velocity (weathervane) + roll damping
+    var stabPitch = -alpha * 2.6 * auth;
+    var stabRoll = -input.roll * 0.0;
+    var wob = Math.sin(S.t * 2.7) * 0.00035 + Math.sin(S.t * 7.3) * 0.0002;
+
+    var qd = new T.Quaternion().setFromAxisAngle(AX, (pitchRate + stabPitch + wob) * dt)
+      .multiply(new T.Quaternion().setFromAxisAngle(AY, yawRate * dt))
+      .multiply(new T.Quaternion().setFromAxisAngle(AZ, (rollRate + stabRoll) * dt));
+    q.multiply(qd).normalize();
+
+    S.pos.addScaledVector(v, dt);
+  }
+
+  // ---------- camera ----------
+  var camOff = new T.Vector3(0, 3.2, 12.5);
+  var camUp = new T.Vector3(0, 1, 0);
+  function updateCamera(dt, instant) {
+    var desired = camOff.clone().applyQuaternion(S.quat).add(S.pos);
+    var k = instant ? 1 : (1 - Math.pow(0.0009, dt));
+    camera.position.lerp(desired, k);
+    var planeUp = new T.Vector3(0, 1, 0).applyQuaternion(S.quat);
+    camUp.lerp(planeUp, instant ? 1 : (1 - Math.pow(0.02, dt)) * 0.65).normalize();
+    camera.up.copy(camUp);
+    var look = S.pos.clone()
+      .add(new T.Vector3(0, 0, -1).applyQuaternion(S.quat).multiplyScalar(22))
+      .add(new T.Vector3(0, 1.2, 0).applyQuaternion(S.quat));
+    camera.lookAt(look);
+    var minY = terrainH(camera.position.x, camera.position.z) + 4;
+    if (camera.position.y < minY) camera.position.y = minY;
+  }
+
+  // ---------- input ----------
+  var stickZone = document.getElementById('stick-zone');
+  var stickBase = document.getElementById('stick-base');
+  var knob = document.getElementById('stick-knob');
+  var stickId = null, stickCx = 0, stickCy = 0, R = 52;
+
+  function stickStart(e) {
+    var t = e.changedTouches ? e.changedTouches[0] : e;
+    stickId = t.identifier === undefined ? 'm' : t.identifier;
+    var r = stickBase.getBoundingClientRect();
+    stickCx = r.left + r.width / 2; stickCy = r.top + r.height / 2;
+    stickMove(e);
+  }
+  function stickMove(e) {
+    if (stickId === null) return;
+    var t = e.changedTouches ? pickTouch(e.changedTouches, stickId) : e;
+    if (!t) return;
+    var dx = t.clientX - stickCx, dy = t.clientY - stickCy;
+    var len = Math.hypot(dx, dy);
+    if (len > R) { dx = dx / len * R; dy = dy / len * R; }
+    knob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+    input.roll = Math.max(-1, Math.min(1, dx / R));
+    input.pitch = Math.max(-1, Math.min(1, -dy / R));
+    if (e.cancelable) e.preventDefault();
+  }
+  function stickEnd(e) {
+    stickId = null; knob.style.transform = 'translate(0,0)';
+    input.roll = 0; input.pitch = 0;
+  }
+  function pickTouch(list, id) {
+    for (var i = 0; i < list.length; i++) if (list[i].identifier === id) return list[i];
+    return null;
+  }
+  stickZone.addEventListener('touchstart', stickStart, { passive: false });
+  stickZone.addEventListener('touchmove', stickMove, { passive: false });
+  stickZone.addEventListener('touchend', stickEnd);
+  stickZone.addEventListener('touchcancel', stickEnd);
+  stickZone.addEventListener('mousedown', stickStart);
+  window.addEventListener('mousemove', function (e) { if (stickId === 'm') stickMove(e); });
+  window.addEventListener('mouseup', function () { if (stickId === 'm') stickEnd(); });
+
+  // throttle slider
+  var thrWrap = document.getElementById('thr-wrap');
+  var thrTrack = document.getElementById('thr-track');
+  var thrDrag = false;
+  function setThrottleFromY(cy) {
+    var r = thrTrack.getBoundingClientRect();
+    var f = 1 - (cy - r.top) / r.height;
+    S.throttle = Math.max(0, Math.min(1, f));
+  }
+  thrTrack.addEventListener('touchstart', function (e) { thrDrag = true; setThrottleFromY(e.changedTouches[0].clientY); e.preventDefault(); }, { passive: false });
+  thrTrack.addEventListener('touchmove', function (e) { if (thrDrag) { setThrottleFromY(e.changedTouches[0].clientY); e.preventDefault(); } }, { passive: false });
+  thrTrack.addEventListener('touchend', function () { thrDrag = false; });
+  thrTrack.addEventListener('mousedown', function (e) { thrDrag = true; setThrottleFromY(e.clientY); });
+  window.addEventListener('mousemove', function (e) { if (thrDrag) setThrottleFromY(e.clientY); });
+  window.addEventListener('mouseup', function () { thrDrag = false; });
+
+  var keys = {};
+  window.addEventListener('keydown', function (e) {
+    keys[e.code] = true;
+    if (e.code === 'KeyR') resetGame(true);
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].indexOf(e.code) >= 0) e.preventDefault();
+  });
+  window.addEventListener('keyup', function (e) { keys[e.code] = false; });
+  function keyboardInput(dt) {
+    var p = 0, r = 0, y = 0;
+    if (keys['ArrowUp'] || keys['KeyW']) p += 1;
+    if (keys['ArrowDown'] || keys['KeyS']) p -= 1;
+    if (keys['ArrowLeft'] || keys['KeyA']) r -= 1;
+    if (keys['ArrowRight'] || keys['KeyD']) r += 1;
+    if (keys['KeyQ']) y += 1;
+    if (keys['KeyE']) y -= 1;
+    if (p || r || y) { input.pitch = p; input.roll = r; input.yaw = y; }
+    else if (stickId === null) { input.pitch = 0; input.roll = 0; input.yaw = 0; }
+    if (keys['ShiftLeft'] || keys['ShiftRight'] || keys['Space']) S.throttle = Math.min(1, S.throttle + dt * 0.9);
+    if (keys['ControlLeft'] || keys['ControlRight'] || keys['KeyZ']) S.throttle = Math.max(0, S.throttle - dt * 0.9);
+  }
+
+  // ---------- audio ----------
+  var AC = null, engGain = null, engOsc = null, engOsc2 = null, windGain = null;
+  function initAudio() {
+    if (AC) return;
+    try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
+    engGain = AC.createGain(); engGain.gain.value = 0;
+    var filt = AC.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = 1100;
+    engOsc = AC.createOscillator(); engOsc.type = 'sawtooth'; engOsc.frequency.value = 70;
+    engOsc2 = AC.createOscillator(); engOsc2.type = 'square'; engOsc2.frequency.value = 35;
+    var g2 = AC.createGain(); g2.gain.value = 0.35;
+    engOsc.connect(filt); engOsc2.connect(g2); g2.connect(filt);
+    filt.connect(engGain); engGain.connect(AC.destination);
+    engOsc.start(); engOsc2.start();
+    var len = Math.floor(AC.sampleRate * 2);
+    var buf = AC.createBuffer(1, len, AC.sampleRate);
+    var d = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    var src = AC.createBufferSource(); src.buffer = buf; src.loop = true;
+    var bp = AC.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 800; bp.Q.value = 0.6;
+    windGain = AC.createGain(); windGain.gain.value = 0;
+    src.connect(bp); bp.connect(windGain); windGain.connect(AC.destination); src.start();
+  }
+  function updateAudio() {
+    if (!AC || !S.started || !S.alive) { if (engGain) engGain.gain.value = 0; if (windGain) windGain.gain.value = 0; return; }
+    var t = AC.currentTime;
+    var f = 58 + S.throttle * 150 + Math.min(90, speedNow * 0.35);
+    engOsc.frequency.setTargetAtTime(f, t, 0.08);
+    engOsc2.frequency.setTargetAtTime(f * 0.5, t, 0.08);
+    engGain.gain.setTargetAtTime(0.045 + S.throttle * 0.075, t, 0.12);
+    windGain.gain.setTargetAtTime(Math.min(0.3, speedNow / 420), t, 0.2);
+  }
+  function ping(freq) {
+    if (!AC) return;
+    var o = AC.createOscillator(), g = AC.createGain();
+    o.type = 'sine'; o.frequency.value = freq || 880;
+    g.gain.setValueAtTime(0.0001, AC.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.22, AC.currentTime + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + 0.55);
+    o.connect(g); g.connect(AC.destination); o.start(); o.stop(AC.currentTime + 0.6);
+  }
+  function boom() {
+    if (!AC) return;
+    var len = Math.floor(AC.sampleRate * 0.9);
+    var buf = AC.createBuffer(1, len, AC.sampleRate);
+    var d = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.2);
+    var src = AC.createBufferSource(); src.buffer = buf;
+    var g = AC.createGain(); g.gain.value = 0.5;
+    var lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 700;
+    src.connect(lp); lp.connect(g); g.connect(AC.destination); src.start();
+  }
+
+  // ---------- HUD ----------
+  var elSpd = document.getElementById('spd'), elAlt = document.getElementById('alt'),
+      elScore = document.getElementById('score'), elWarn = document.getElementById('warn'),
+      elThrFill = document.getElementById('thr-fill'), elThrVal = document.getElementById('thr-val'),
+      elRings = document.getElementById('rings');
+  var hudEl = document.getElementById('hud'), stickEl = document.getElementById('stick-zone');
+
+  function updateHUD() {
+    elSpd.textContent = Math.round(speedNow * 3.6);
+    elAlt.textContent = Math.round(S.pos.y - SEA);
+    elScore.textContent = S.score;
+    elThrFill.style.height = Math.round(S.throttle * 100) + '%';
+    elThrVal.textContent = Math.round(S.throttle * 100) + '%';
+    elRings.textContent = 'حلقات ' + S.rings + '/' + S.ringsTotal;
+    var lowAlt = (S.pos.y - terrainH(S.pos.x, S.pos.z)) < 60;
+    elWarn.classList.toggle('hidden', !(stalled || lowAlt));
+    elWarn.textContent = stalled ? 'سقوط — اسحب للتحت' : 'قريب من الأرض — اطلع';
+  }
+
+  // ---------- rings ----------
+  function checkRings() {
+    for (var i = 0; i < ringList.length; i++) {
+      var r = ringList[i];
+      if (r.done) continue;
+      var d = new T.Vector3().subVectors(S.pos, r.pos);
+      var along = d.dot(r.normal);
+      if (Math.abs(along) > 14) continue;
+      var radial = d.clone().addScaledVector(r.normal, -along).length();
+      if (radial < 36) {
+        r.done = true; r.mesh.material = ringMatDone;
+        S.rings++; S.score += 100; ping(1050);
+      }
+    }
+  }
+
+  // ---------- crash / reset ----------
+  var overlay = document.getElementById('overlay');
+  var ovTitle = document.getElementById('ov-title'), ovSub = document.getElementById('ov-sub'),
+      ovStats = document.getElementById('ov-stats'), ovBtn = document.getElementById('ov-btn'),
+      ovHint = document.getElementById('ov-hint');
+
+  function crash(reason) {
+    if (!S.alive) return;
+    S.alive = false;
+    boom();
+    ovTitle.textContent = 'طاحت الطيارة';
+    ovSub.textContent = reason || 'ارتطمت بالأرض';
+    ovStats.classList.remove('hidden');
+    ovStats.innerHTML = 'نقاط: <b>' + S.score + '</b><br>حلقات: <b>' + S.rings + '/' + S.ringsTotal + '</b><br>أعلى سرعة: <b>' + Math.round(S.best * 3.6) + ' كم/س</b>';
+    ovBtn.textContent = 'جرّب من جديد';
+    ovHint.textContent = 'عصا يسار = ميلان وارتفاع · شريط يمين = دفع';
+    overlay.classList.remove('hidden');
+  }
+
+  function resetGame(start) {
+    S.pos.set(0, SEA + 420, 1200);
+    S.vel.set(0, 0, -95);
+    S.quat.identity();
+    S.throttle = 0.72;
+    S.score = 0; S.rings = 0; S.best = 0;
+    S.alive = true; S.t = 0;
+    input.pitch = input.roll = input.yaw = 0;
+    buildCourse();
+    updateCamera(0, true);
+    if (start) {
+      S.started = true;
+      overlay.classList.add('hidden');
+      hudEl.classList.remove('hidden');
+      stickEl.classList.remove('hidden');
+      initAudio();
+      if (AC && AC.state === 'suspended') AC.resume();
+    }
+  }
+
+  ovBtn.addEventListener('click', function () { resetGame(true); });
+
+  // ---------- loop ----------
+  var last = performance.now(); var __frames = 0;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    __frames++;
+    var dt = window.__fixedDt ? 0.016 : Math.min(0.05, (now - last) / 1000);
+    last = now;
+    if (S.started && S.alive) {
+      S.t += dt;
+      keyboardInput(dt);
+      stepPhysics(dt);
+      checkRings();
+      if (speedNow > S.best) S.best = speedNow;
+      var gh = terrainH(S.pos.x, S.pos.z);
+      if (S.pos.y < gh + 3) crash('لمست الأرض');
+      else if (S.pos.y < SEA - 2) crash('نزلت بالبحر');
+      plane.position.copy(S.pos);
+      plane.quaternion.copy(S.quat);
+      if (plane.userData.prop) plane.userData.prop.rotation.z += (6 + S.throttle * 60) * dt;
+      updateCamera(dt, false);
+      updateHUD();
+      updateAudio();
+    } else if (S.started) {
+      plane.position.copy(S.pos);
+      plane.quaternion.copy(S.quat);
+    } else {
+      // idle orbit camera on the menu
+      var a = now * 0.0002;
+      camera.position.set(Math.sin(a) * 40, SEA + 425, 1200 + Math.cos(a) * 40);
+      camera.up.set(0, 1, 0);
+      camera.lookAt(plane.position);
+      plane.rotation.y = now * 0.0004;
+    }
+    if (window.__dbg) {
+      var pv = S.pos.clone().project(camera);
+      document.title = 'DBG cam=' + camera.position.toArray().map(function(n){return n.toFixed(0)}).join(',')
+        + ' plane=' + S.pos.toArray().map(function(n){return n.toFixed(0)}).join(',')
+        + ' proj=' + pv.x.toFixed(2) + ',' + pv.y.toFixed(2) + ',' + pv.z.toFixed(2)
+        + ' children=' + scene.children.length + ' pvis=' + plane.visible;
+    }
+    renderer.render(scene, camera);
+  }
+
+  function onResize() {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  }
+  window.addEventListener('resize', onResize);
+  window.addEventListener('orientationchange', function () { setTimeout(onResize, 220); });
+
+  plane.position.copy(S.pos);
+  updateCamera(0, true);
+  requestAnimationFrame(frame);
+
+  if (/[?&]dbg=1/.test(location.search)) window.__dbg = true;
+  if (/[?&]test=/.test(location.search)) window.__fixedDt = true;
+  if (/[?&]test=pitch/.test(location.search)) {
+    setTimeout(function () { (function loop() { input.pitch = 1; requestAnimationFrame(loop); })(); }, 400);
+    setTimeout(function () { input.pitch = 0;
+      document.title = 'TEST frames=' + __frames + ' started=' + S.started + ' y=' + S.pos.y.toFixed(0) + ' spd=' + (speedNow*3.6).toFixed(0) + ' alpha=' + alphaNow.toFixed(2) + ' alive=' + S.alive; }, 3400);
+  }
+  if (/[?&]auto=1/.test(location.search)) { setTimeout(function(){ resetGame(true); }, 120); }
+
+  // expose a little state for automated checks
+  window.__plane = { S: S, input: input, resetGame: resetGame, get frames() { return __frames; }, get spd() { return speedNow; }, get alpha() { return alphaNow; } };
+})();
+
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function(){ navigator.serviceWorker.register('sw.js').catch(function(){}); });
+}
+</script>
+</body>
+</html>
