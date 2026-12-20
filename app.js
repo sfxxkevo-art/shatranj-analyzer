@@ -1,6 +1,13 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
+  // storage that never throws (private mode, WebView quirks)
+  var LS = (function () {
+    try { localStorage.setItem('_t', '1'); localStorage.removeItem('_t'); return localStorage; }
+    catch (e) { return { getItem: function () { return null; }, setItem: function () { }, removeItem: function () { } }; }
+  })();
+  function lsGet(k, d) { var v = LS.getItem(k); return v === null || v === undefined ? d : v; }
+  function lsSet(k, v) { try { LS.setItem(k, v); } catch (e) { } }
   var TAGS = {
     brilliant: { l: 'بريليانت', c: 't-brilliant' },
     best: { l: 'أفضل', c: 't-best' },
@@ -15,7 +22,8 @@
     brilliant: ['!!', 'br'], best: ['\u2605', 'best'], excellent: ['\u2713', 'ex'],
     good: ['\u2022', 'good'], inaccuracy: ['?!', 'inacc'], mistake: ['?', 'mist'], blunder: ['??', 'blund']
   };
-  var DEPTH = 9, DEEP_DEPTH = 12, PLAY_DEPTH = 10, MULTI = 2;
+  var DEPTH = 9, DEEP_DEPTH = 12, FAST_DEPTH = 6, PLAY_DEPTH = 9, MULTI = 2;
+  var deepDepth = DEEP_DEPTH;
   var PVAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
   var FILES = 'abcdefgh';
   var GLYPH = { wk: '\u2654', wq: '\u2655', wr: '\u2656', wb: '\u2657', wn: '\u2658', wp: '\u2659',
@@ -23,24 +31,28 @@
 
   // ---------- tabs ----------
   function setTab(name) {
-    [['play', $('tab-play')], ['pgn', $('tab-pgn')]].forEach(function (p) {
+    [['play', $('tab-play')], ['pgn', $('tab-pgn')], ['saved', $('tab-saved')]].forEach(function (p) {
+      if (!p[1]) return;
       p[1].classList.toggle('on', p[0] === name);
-      $('pane-' + p[0]).classList.toggle('hide', p[0] !== name);
+      var pane = $('pane-' + p[0]);
+      if (pane) pane.classList.toggle('hide', p[0] !== name);
     });
+    if (name === 'saved') renderSaved();
   }
   $('tab-play').onclick = function () { setTab('play'); };
   $('tab-pgn').onclick = function () { setTab('pgn'); };
+  if ($('tab-saved')) $('tab-saved').onclick = function () { setTab('saved'); };
 
   // ---------- engine ----------
   var worker = null;
-  function makeEngine() {
+  function makeEngine(hash) {
     var w = new Worker('1-sf19.js');
     w.postMessage('uci');
     w.postMessage('setoption name Contempt value 0');
-    w.postMessage('setoption name Hash value 64');
+    w.postMessage('setoption name Hash value ' + (hash || 32));
     try {
       var cores = navigator.hardwareConcurrency || 1;
-      if (cores > 1) w.postMessage('setoption name Threads value ' + Math.min(4, cores));
+      if (cores > 1) w.postMessage('setoption name Threads value ' + Math.min(2, cores));
     } catch (e) { }
     w.postMessage('isready');
     return w;
@@ -53,8 +65,14 @@
   var deepWorker = null;
   function engine2() {
     if (deepWorker) return deepWorker;
-    deepWorker = makeEngine();
+    deepWorker = makeEngine(32);
     return deepWorker;
+  }
+  function engine2Free() {
+    if (!deepWorker) return;
+    try { deepWorker.postMessage('quit'); } catch (e) { }
+    try { deepWorker.terminate(); } catch (e) { }
+    deepWorker = null;
   }
   function evalPos(fen, depth, multi, wkr) {
     return new Promise(function (resolve) {
@@ -86,6 +104,8 @@
         }
       };
       w.postMessage('setoption name MultiPV value ' + (multi || 1));
+      w.postMessage('setoption name UCI_LimitStrength value false');
+      w.postMessage('setoption name Skill Level value 20');
       w.postMessage('position fen ' + fen);
       w.postMessage('go depth ' + depth);
     });
@@ -385,13 +405,17 @@
     $('res').classList.add('hide');
     $('prog').classList.remove('hide');
     $('bar-in').style.width = '0%';
-    $('prog-txt').textContent = 'عم نحمّل المحرك ونحلّل… 0/' + fens.length;
-    var evals = [], rows = [], i = 0, t0 = Date.now();
+    $('prog-txt').textContent = 'عم نحمّل المحرك…';
+    var evals = [], rows = [], t0 = Date.now();
     $('res').classList.remove('hide');
     $('moves').innerHTML = '';
     $('summary').innerHTML = '';
     $('acc-w').textContent = '—';
     $('acc-b').textContent = '—';
+    $('name-w').textContent = h.White || 'الأبيض';
+    $('name-b').textContent = h.Black || 'الأسود';
+    rev.fens = fens; rev.ucis = ucis; rev.rows = rows; rev.evals = evals; rev.moves = moves; rev.header = h;
+
     function paint() {
       $('name-w').textContent = h.White || 'الأبيض';
       $('name-b').textContent = h.Black || 'الأسود';
@@ -416,27 +440,39 @@
       drawGraph(evals);
     }
     paintFn = paint;
-    function step() {
-      if (cancelled || i >= fens.length) return done();
-      rev.fens = fens; rev.ucis = ucis; rev.evals = evals; rev.rows = rows; rev.moves = moves;
-      try { revGo(i); } catch (e) { }
-      evalQ(fens[i], DEPTH, MULTI).then(function (ev) {
-        evals.push(ev);
-        var k = i - 1;
-        if (k >= 0) {
-          var white = (k % 2 === 0);
-          var r = classifyMove(fens[k], fens[k + 1], ucis[k], evals[k], evals[k + 1], white);
-          r.ply = k + 1; r.uci = ucis[k]; r.white = white; r.deep = false;
-          rows.push(r);
-        }
-        i++;
-        $('bar-in').style.width = Math.round((i / fens.length) * 100) + '%';
-        $('prog-txt').textContent = 'عم نحلّل… ' + i + '/' + fens.length + ' · ' + Math.round((Date.now() - t0) / 1000) + 'ث';
-        if (rows.length) paint();
-        setTimeout(step, 0);
-      });
+
+    function setProg(done) {
+      $('bar-in').style.width = Math.round((done / fens.length) * 100) + '%';
+      $('prog-txt').textContent = 'عم نحلّل… ' + done + '/' + fens.length + ' · ' + Math.round((Date.now() - t0) / 1000) + 'ث';
     }
-    function done() {
+
+    // one sequential pass over every position of the game
+    function runPass(depth, multi, prov, onDone) {
+      var i = 0;
+      (function step() {
+        if (cancelled) { finish(); return; }
+        if (i >= fens.length) { onDone(); return; }
+        var idx = i;
+        evalQ(fens[idx], depth, multi).then(function (ev) {
+          evals[idx] = ev;
+          if (idx >= 1 && evals[idx - 1]) {
+            var k = idx - 1;
+            var r = classifyMove(fens[k], fens[k + 1], ucis[k], evals[k], ev, (k % 2 === 0));
+            var row = rows[k] || { ply: k + 1, uci: ucis[k], white: (k % 2 === 0) };
+            row.tag = r.tag; row.loss = r.loss; row.cpBefore = r.cpBefore; row.cpAfter = r.cpAfter;
+            row.prov = prov; row.deep = false;
+            rows[k] = row;
+          }
+          i = idx + 1;
+          setProg(i);
+          if (!prov) { try { revGo(idx); } catch (e) { } }
+          if (rows.length && (prov || i % 2 === 0 || i === fens.length)) paint();
+          setTimeout(step, 0);
+        }, function () { i = idx + 1; setTimeout(step, 0); });
+      })();
+    }
+
+    function finish() {
       running = false;
       $('prog').classList.add('hide');
       if (evals.length < 2) return;
@@ -446,9 +482,16 @@
       $('ropen').classList.toggle('hide', !openingName(moves));
       buildReport();
       revGo(0);
+      // adapt the deep pass to how slow this device is
+      var per = (Date.now() - t0) / Math.max(1, fens.length * 2);
+      deepDepth = per < 120 ? 12 : (per < 400 ? 11 : 10);
       sweep();
     }
-    step();
+
+    // pass A: cheap scan so every move shows a rating fast, pass B: the real one
+    runPass(FAST_DEPTH, 1, true, function () {
+      runPass(DEPTH, MULTI, false, finish);
+    });
   }
 
   function render(h, rows, evals, moves, fens, ucis) {
@@ -481,7 +524,7 @@
     if (!r) return '<div class="mv"></div>';
     var t = TAGS[r.tag];
     return '<div class="mv" data-ply="' + r.ply + '"><span class="san" dir="ltr">' + esc(m ? m.san : r.uci) + '</span>' +
-      '<span class="badge ' + t.c + (r.deep ? '' : ' prov') + '">' + t.l + '</span></div>';
+      '<span class="badge ' + t.c + (r.prov ? ' prov' : '') + '">' + t.l + '</span></div>';
   }
 
   function drawGraph(evals) {
@@ -539,7 +582,7 @@
     sweepTotal = rev.rows.length;
     if (doneN >= sweepTotal) {
       el.className = 'sweep done';
-      el.textContent = 'التقرير كامل — كل النقلات محسوبة بعمق ' + DEEP_DEPTH;
+      el.textContent = 'التقرير كامل — كل النقلات محسوبة بعمق ' + deepDepth;
     } else {
       el.className = 'sweep';
       el.textContent = 'عم نعمّق النقلات… ' + doneN + '/' + sweepTotal + ' (الشارات الباهتة لسا تقريبية)';
@@ -575,11 +618,12 @@
         }
         sweeping = false;
         repaintAll();
+        engine2Free();
         return;
       }
       var i = sweepIdx;
       if (priorityIdx > 0 && !(rev.rows[priorityIdx - 1] || {}).deep) i = priorityIdx - 1;
-      evalDeep(rev.fens[i], DEEP_DEPTH, MULTI).then(function (ev) {
+      evalDeep(rev.fens[i], deepDepth, MULTI).then(function (ev) {
         rev.evals[i] = ev;
         if (i >= 1) {
           var k = i - 1, row = rev.rows[k];
@@ -725,7 +769,15 @@
   // ---------- play mode ----------
   var pg = new Chess();
   var sel = null, targets = null, flip = false, playRows = [], curEval = null;
-  var arrowOn = false, lastMove = null, playBusy = true;
+  var arrowOn = lsGet('chessra.hint', '1') === '1';   // "أفضل نقلة" — on by default, choice is saved
+  var lastMove = null, playBusy = true;
+  var animOn = lsGet('chessra.anim', '1') === '1';
+  var vsEngine = lsGet('chessra.mode', 'friend') === 'engine';
+  var engLevel = parseInt(lsGet('chessra.level', '4'), 10) || 4;
+  var userSide = lsGet('chessra.side', 'w') === 'b' ? 'b' : 'w';
+  var engW = null, engThinking = false;
+  var LEVELS = [[800, 'مبتدئ'], [1000, 'ضعيف'], [1200, 'متوسط-'], [1400, 'متوسط'],
+                [1600, 'قوي-'], [1800, 'قوي'], [2100, 'خبير'], [2400, 'أستاذ']];
 
   function renderBoard() {
     var board = $('board');
@@ -901,11 +953,14 @@
     var mv;
     try { mv = pg.move({ from: from, to: to, promotion: promo || 'q' }); } catch (e) { mv = null; }
     if (!mv) { sel = null; targets = null; renderBoard(); return; }
-    sel = null; targets = null; arrowOn = false;
+    sel = null; targets = null;
     lastMove = { from: from, to: to };
     var row = { san: mv.san, white: white, tag: null, loss: 0, from: from, to: to };
     playRows.push(row);
-    renderBoard(); renderPlay();
+    renderBoard();
+    animateMove($('board'), from, to, flip);
+    renderPlay();
+    setLive(row);
     var eBefore = curEval;
     var newFen = pg.fen();
     var uci = from + to + (mv.promotion || '');
@@ -916,9 +971,12 @@
       row.tag = r.tag; row.loss = r.loss; row.cpBefore = r.cpBefore; row.cpAfter = r.cpAfter;
       curEval = eAfter;
       playBusy = false;
+      setLive(row);
       renderPlay();
+      renderArrow();
       if (eBefore) showTip(prevFen, row, eBefore);
       else $('tip').textContent = 'التقييم كان لسا عم يجهز، النقلة ما انصنّفت.';
+      maybeEngineMove();
     });
   }
 
@@ -1017,6 +1075,199 @@
     move: function (from, to) { doMove(from, to); }
   });
 
+  // ---- live rating badge above the board ----
+  function setLive(row) {
+    var b = $('livebadge');
+    if (!b) return;
+    if (!row || !row.tag) {
+      b.className = 'badge';
+      b.textContent = row ? '…' : '—';
+    } else {
+      b.className = 'badge ' + TAGS[row.tag].c;
+      b.textContent = TAGS[row.tag].l;
+    }
+    var sEl = $('livesan');
+    if (sEl) sEl.textContent = row ? row.san : '';
+  }
+
+  // ---- light piece animation (can be switched off) ----
+  function animateMove(el, from, to, isFlip) {
+    if (!animOn || !el || !from || !to) return;
+    var dest = el.querySelector('[data-sq="' + to + '"]');
+    if (!dest) return;
+    var pcEl = dest.querySelector('.pc');
+    if (!pcEl) return;
+    var a = xyOf(from, isFlip), b = xyOf(to, isFlip);
+    var size = dest.getBoundingClientRect().width || (el.getBoundingClientRect().width / 8);
+    var dx = (a.x - b.x) * size, dy = (a.y - b.y) * size;
+    if (!dx && !dy) return;
+    pcEl.style.transition = 'none';
+    pcEl.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        pcEl.style.transition = 'transform 150ms cubic-bezier(.2,.75,.25,1)';
+        pcEl.style.transform = 'translate(0,0)';
+      });
+    });
+  }
+
+  // ---- "best move" switch ----
+  function setHint(on) {
+    arrowOn = !!on;
+    lsSet('chessra.hint', arrowOn ? '1' : '0');
+    var b = $('btn-hint');
+    if (b) {
+      b.classList.toggle('hint-on', arrowOn);
+      b.textContent = arrowOn ? 'أفضل نقلة: شغّالة' : 'أفضل نقلة: مطفية';
+    }
+    renderArrow();
+  }
+
+  function setAnim(on) {
+    animOn = !!on;
+    lsSet('chessra.anim', animOn ? '1' : '0');
+  }
+
+  // ---- opponent engine (shares the main worker so phones keep one engine) ----
+  function applyLevel(w) {
+    var lv = LEVELS[Math.max(0, Math.min(LEVELS.length - 1, engLevel - 1))];
+    w = w || engine();
+    w.postMessage('setoption name MultiPV value 1');
+    w.postMessage('setoption name UCI_LimitStrength value true');
+    w.postMessage('setoption name UCI_Elo value ' + lv[0]);
+    w.postMessage('setoption name Skill Level value ' + Math.max(0, Math.min(20, (engLevel - 1) * 3)));
+    var lb = $('eng-level');
+    if (lb) lb.textContent = lv[1];
+  }
+  function rawBest(fen) {
+    return new Promise(function (resolve) {
+      var w = engine(), got = false;
+      applyLevel(w);
+      var t = setTimeout(function () {
+        if (got) return; got = true; w.onmessage = null; resolve(null);
+      }, 10000);
+      w.onmessage = function (e) {
+        var line = typeof e.data === 'string' ? e.data : (e.data && e.data.data) || '';
+        if (line.indexOf('bestmove') !== 0) return;
+        if (got) return; got = true;
+        clearTimeout(t); w.onmessage = null;
+        resolve(line.split(' ')[1]);
+      };
+      w.postMessage('position fen ' + fen);
+      w.postMessage('go movetime ' + (250 + engLevel * 90));
+    });
+  }
+  function engBest(fen, cb) {
+    var p = chain.then(function () { return rawBest(fen); });
+    chain = p.then(function () { }, function () { });
+    p.then(function (bm) { cb(bm); }, function () { cb(null); });
+  }
+  function maybeEngineMove() {
+    if (!vsEngine || engThinking) return;
+    try { if (pg.game_over()) return; } catch (e) { }
+    if (pg.turn() === userSide) return;
+    engThinking = true; playBusy = true;
+    $('tip').textContent = 'المحرك عم يفكّر…';
+    var fen = pg.fen();
+    engBest(fen, function (bm) {
+      engThinking = false;
+      if (!bm || bm === '(none)' || bm.length < 4) { playBusy = false; return; }
+      playMove(bm.slice(0, 2), bm.slice(2, 4), bm[4] || 'q');
+    });
+  }
+
+  // ---- saved games on this device ----
+  function savedGames() {
+    try { var a = JSON.parse(lsGet('chessra.saved', '[]')); return Array.isArray(a) ? a : []; }
+    catch (e) { return []; }
+  }
+  function setSaved(list) { lsSet('chessra.saved', JSON.stringify(list.slice(0, 60))); }
+  function saveGameNow(pgnStr, movesCount) {
+    if (!pgnStr || !movesCount) return false;
+    var list = savedGames();
+    list.unshift({ id: 'g' + Date.now(), at: Date.now(), pgn: pgnStr, moves: movesCount });
+    setSaved(list);
+    renderSaved();
+    return true;
+  }
+  function saveCurrent() {
+    if (saveGameNow(pg.pgn(), pg.history().length)) $('tip').textContent = 'انحفظت المباراة ✓ — تبويب «محفوظات»';
+    else $('tip').textContent = 'ما في نقلات تحفظها.';
+  }
+  function openSaved(id) {
+    var g = savedGames().filter(function (x) { return x.id === id; })[0];
+    if (!g) return;
+    var c = new Chess(), ok = false;
+    try { ok = c.load_pgn(g.pgn); } catch (e) { ok = false; }
+    if (!ok) return;
+    pg = c;
+    sel = null; targets = null; curEval = null;
+    var hist = pg.history({ verbose: true });
+    playRows = hist.map(function (m) {
+      return { san: m.san, white: (m.color === 'w'), tag: null, loss: 0, from: m.from, to: m.to };
+    });
+    lastMove = hist.length ? { from: hist[hist.length - 1].from, to: hist[hist.length - 1].to } : null;
+    setLive(playRows[playRows.length - 1] || null);
+    setTab('play');
+    renderBoard(); renderPlay();
+    $('tip').textContent = 'فتحنا مباراة محفوظة — ' + hist.length + ' نقلة. عم نقيّمها بالخلفية…';
+    evalCurrent().then(function () { maybeEngineMove(); });
+    rateReopened(hist);
+  }
+  var reopenRun = 0;
+  function rateReopened(hist) {
+    var myRun = ++reopenRun;
+    var c = new Chess(), fens = [c.fen()], ucis = [];
+    hist.forEach(function (m) {
+      c.move({ from: m.from, to: m.to, promotion: m.promotion });
+      fens.push(c.fen());
+      ucis.push(m.from + m.to + (m.promotion || ''));
+    });
+    var evals = [], i = 0;
+    (function step() {
+      if (myRun !== reopenRun || i >= fens.length) return;
+      var idx = i;
+      evalQ(fens[idx], 6, 1).then(function (ev) {
+        if (myRun !== reopenRun) return;
+        evals[idx] = ev;
+        if (idx >= 1 && evals[idx - 1] && playRows[idx - 1]) {
+          var k = idx - 1;
+          var r = classifyMove(fens[k], fens[k + 1], ucis[k], evals[k], ev, (k % 2 === 0));
+          playRows[k].tag = r.tag; playRows[k].loss = r.loss;
+          playRows[k].cpBefore = r.cpBefore; playRows[k].cpAfter = r.cpAfter;
+          if (k % 4 === 0 || idx === fens.length - 1) renderPlay();
+        }
+        i = idx + 1;
+        setTimeout(step, 0);
+      }, function () { i = idx + 1; setTimeout(step, 0); });
+    })();
+  }
+  function delSaved(id) {
+    setSaved(savedGames().filter(function (x) { return x.id !== id; }));
+    renderSaved();
+  }
+  function renderSaved() {
+    var box = $('savedlist');
+    if (!box) return;
+    var list = savedGames();
+    box.innerHTML = '';
+    var empty = $('saved-empty');
+    if (empty) empty.classList.toggle('hide', list.length > 0);
+    list.forEach(function (g) {
+      var el = document.createElement('div');
+      el.className = 'g';
+      var d = new Date(g.at);
+      var when = '';
+      try { when = d.toLocaleDateString('ar-EG') + ' · ' + d.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }); }
+      catch (e) { when = d.toLocaleString(); }
+      el.innerHTML = '<div><div class="who">' + (g.moves || 0) + ' نقلة</div><div class="meta">' + esc(when) + '</div></div>' +
+        '<div class="gbtns"><button class="ghost" data-act="open">فتح</button><button class="ghost" data-act="del">حذف</button></div>';
+      el.querySelector('[data-act="open"]').onclick = function () { openSaved(g.id); };
+      el.querySelector('[data-act="del"]').onclick = function () { delSaved(g.id); };
+      box.appendChild(el);
+    });
+  }
+
   function revMove(from, to) {
     if (!vg) return;
     var pcs = null;
@@ -1036,6 +1287,7 @@
     var uci = from + to;
     vSel = null; vTargets = null;
     paintBoardEl($('rboard'), vg, uci);
+    animateMove($('rboard'), from, to, false);
     $('rtip').className = 'tip';
     $('rtip').textContent = 'متغيّر: ' + mv.san + ' — عم نحسب…';
     evalQ(vg.fen(), PLAY_DEPTH, MULTI).then(function (e) {
@@ -1069,35 +1321,95 @@
   });
 
   $('btn-hint').onclick = function () {
-    if (!curEval) return;
-    arrowOn = !arrowOn;
-    renderArrow();
+    setHint(!arrowOn);
     if (arrowOn) {
-      var s = sanOf(pg.fen(), curEval.best);
-      if (s) $('tip').textContent = 'أفضل نقلة هلق: ' + s;
+      var s = sanOf(pg.fen(), curEval && curEval.best);
+      $('tip').textContent = s ? 'أفضل نقلة هلق: ' + s : 'عم نحسب أفضل نقلة…';
+    } else {
+      $('tip').textContent = 'إرشاد أفضل نقلة مطفّي.';
     }
   };
   $('btn-undo').onclick = function () {
-    if (playBusy) return;
-    var m = pg.undo();
-    if (!m) return;
-    playRows.pop();
+    if (playBusy || engThinking) return;
+    var max = vsEngine ? 2 : 1, moved = 0;
+    for (var i = 0; i < max; i++) {
+      if (!pg.undo()) break;
+      moved++;
+      if (vsEngine && pg.turn() === userSide) break;
+    }
+    if (!moved) return;
+    for (var j = 0; j < moved; j++) playRows.pop();
     lastMove = playRows.length ? { from: playRows[playRows.length - 1].from, to: playRows[playRows.length - 1].to } : null;
-    sel = null; targets = null; arrowOn = false;
-    $('tip').textContent = 'رجعت نقلة.';
+    sel = null; targets = null;
+    setLive(playRows[playRows.length - 1] || null);
+    $('tip').textContent = moved > 1 ? 'رجعت ' + moved + ' نقلات.' : 'رجعت نقلة.';
     renderBoard(); renderPlay();
     evalCurrent();
   };
   $('btn-flip').onclick = function () { flip = !flip; renderBoard(); };
-  $('btn-new').onclick = function () {
-    if (playBusy) return;
-    pg = new Chess();
-    playRows = []; sel = null; targets = null; arrowOn = false; lastMove = null; curEval = null;
-    $('tip').textContent = 'لعبة جديدة. دور الأبيض.';
-    renderBoard(); renderPlay();
-    evalCurrent();
-  };
+  $('btn-new').onclick = function () { if (!engThinking) newGame(); };
+  $('btn-save').onclick = function () { saveCurrent(); };
 
+  function newGame() {
+    pg = new Chess();
+    playRows = []; sel = null; targets = null; lastMove = null; curEval = null;
+    setLive(null);
+    $('tip').textContent = 'لعبة جديدة. دور ' + ((!vsEngine || userSide === 'w') ? 'الأبيض' : 'الأسود') + '.';
+    renderBoard(); renderPlay();
+    evalCurrent().then(function () { maybeEngineMove(); });
+  }
+
+  // ---- mode switches ----
+  function setMode(m) {
+    vsEngine = (m === 'engine');
+    lsSet('chessra.mode', vsEngine ? 'engine' : 'friend');
+    var f = $('mode-friend'), e = $('mode-engine'), row = $('engrow');
+    if (f) f.classList.toggle('on', !vsEngine);
+    if (e) e.classList.toggle('on', vsEngine);
+    if (row) row.classList.toggle('hide', !vsEngine);
+    if (vsEngine) applyLevel();
+    if (engThinking) { engThinking = false; }
+    newGame();
+  }
+  if ($('mode-friend')) $('mode-friend').onclick = function () { setMode('friend'); };
+  if ($('mode-engine')) $('mode-engine').onclick = function () { setMode('engine'); };
+  if ($('eng-strength')) {
+    $('eng-strength').value = String(engLevel);
+    $('eng-strength').oninput = $('eng-strength').onchange = function () {
+      engLevel = parseInt(this.value, 10) || 4;
+      lsSet('chessra.level', String(engLevel));
+      applyLevel();
+    };
+  }
+  if ($('eng-side')) {
+    $('eng-side').textContent = userSide === 'w' ? 'ألعب أبيض' : 'ألعب أسود';
+    $('eng-side').onclick = function () {
+      userSide = userSide === 'w' ? 'b' : 'w';
+      lsSet('chessra.side', userSide);
+      this.textContent = userSide === 'w' ? 'ألعب أبيض' : 'ألعب أسود';
+      flip = (userSide === 'b');
+      newGame();
+    };
+  }
+  if ($('opt-anim')) {
+    $('opt-anim').checked = animOn;
+    $('opt-anim').onchange = function () { setAnim(this.checked); };
+  }
+  if ($('btn-save2')) {
+    $('btn-save2').onclick = function () {
+      var txt = ($('pgn') && $('pgn').value || '').trim();
+      var n = (rev.moves && rev.moves.length) || 0;
+      $('btn-save2').textContent = saveGameNow(txt, n) ? 'انحفظت ✓' : 'ما في مباراة';
+      setTimeout(function () { $('btn-save2').textContent = 'حفظ المباراة'; }, 2000);
+    };
+  }
+
+  setHint(arrowOn);
+  setAnim(animOn);
+  if ($('mode-friend')) { $('mode-friend').classList.toggle('on', !vsEngine); $('mode-engine').classList.toggle('on', vsEngine); }
+  if ($('engrow')) $('engrow').classList.toggle('hide', !vsEngine);
+  if (vsEngine) applyLevel();
+  renderSaved();
   renderBoard();
   renderPlay();
   evalCurrent();

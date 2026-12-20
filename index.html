@@ -7,7 +7,7 @@
 <meta name="description" content="تحليل مباريات الشطرنج من نص PGN: تصنيف كل نقلة ونسبة دقة ورسم تقييم، كله داخل جوالك.">
 <meta name="theme-color" content="#0f1420">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=24">
+<link rel="stylesheet" href="style.css?v=25">
 </head>
 <body>
 <header class="top">
@@ -20,9 +20,14 @@
   <div class="tabs">
     <button id="tab-play" class="tab on">العب</button>
     <button id="tab-pgn" class="tab">لصق PGN</button>
+    <button id="tab-saved" class="tab">محفوظات</button>
   </div>
 
   <section id="pane-play" class="pane">
+    <div class="livebar">
+      <span id="livebadge" class="badge">—</span>
+      <span id="livesan" class="livesan" dir="ltr"></span>
+    </div>
     <div class="boardwrap">
       <div id="board" class="board"></div>
       <svg id="arrow" class="arrow" viewBox="0 0 8 8" preserveAspectRatio="none"></svg>
@@ -31,12 +36,26 @@
       <span id="turn" class="turn">دور الأبيض</span>
       <span id="evalnum" class="evalnum" dir="ltr">0.0</span>
     </div>
+    <div class="modebar">
+      <button id="mode-friend" class="seg on">ضد صديق</button>
+      <button id="mode-engine" class="seg">ضد المحرك</button>
+    </div>
+    <div id="engrow" class="engrow hide">
+      <div class="eng-line">
+        <span class="lbl2">قوة المحرك</span>
+        <input id="eng-strength" type="range" min="1" max="8" step="1" value="4" aria-label="قوة المحرك">
+        <span id="eng-level" class="chip">متوسط</span>
+      </div>
+      <button id="eng-side" class="ghost">ألعب أبيض</button>
+    </div>
     <div class="brow">
       <button id="btn-hint" class="primary">أفضل نقلة</button>
       <button id="btn-undo" class="ghost">تراجع</button>
       <button id="btn-flip" class="ghost">اقلب</button>
       <button id="btn-new" class="ghost">لعبة جديدة</button>
+      <button id="btn-save" class="ghost">حفظ</button>
     </div>
+    <label class="sw"><input type="checkbox" id="opt-anim" checked><span>حركة سلسة للقطع</span></label>
     <p id="tip" class="tip">اختار قطعة وانقر على المربع اللي بدك تحرّكها إله.</p>
     <div id="pacc" class="summary"></div>
     <h2 class="h2">نقلات اللعبة</h2>
@@ -48,6 +67,12 @@
     <textarea id="pgn" rows="7" dir="ltr" placeholder="[Event ...] 1. e4 e5 2. Nf3 ..."></textarea>
     <div class="row"><button id="btn-pgn" class="primary">حلّل المباراة</button></div>
     <p id="pgn-msg" class="msg"></p>
+  </section>
+
+  <section id="pane-saved" class="pane hide">
+    <p class="lbl">مبارياتك المحفوظة على هذا الجهاز</p>
+    <div id="savedlist" class="games"></div>
+    <p id="saved-empty" class="msg">ما في مباريات محفوظة بعد. العب أو حلّل مباراة واضغط «حفظ».</p>
   </section>
 
   <section id="prog" class="prog hide">
@@ -87,6 +112,7 @@
     <div class="row2">
       <button id="btn-copy" class="ghost">نسخ التقرير</button>
       <button id="btn-share" class="ghost">مشاركة</button>
+      <button id="btn-save2" class="ghost">حفظ المباراة</button>
     </div>
     <div id="report" class="report"></div>
     <h2 class="h2">النقلات</h2>
@@ -101,7 +127,7 @@
 </footer>
 
 <script src="chess.js"></script>
-<script src="app.js?v=24"></script>
+<script src="app.js?v=25"></script>
 <script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){});});}</script>
 </body>
 </html>
