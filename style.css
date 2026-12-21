@@ -209,3 +209,17 @@ main{padding-bottom:8px}
 .linkbtn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;flex:1;padding:11px 12px;font-size:13.5px}
 #pane-settings .row2{margin-top:6px}
 #stylerow .kv2{margin:0 0 6px}
+
+/* ---- v1.4: PGN file import ---- */
+.hidefile{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.filebtn{display:inline-flex;align-items:center;justify-content:center;flex:1;padding:12px 16px;border-radius:12px;
+  font-size:14px;font-weight:600;cursor:pointer;text-align:center}
+.orline{text-align:center;color:var(--tx2);font-size:12px;margin:14px 0 8px}
+details.opt{background:var(--surf2);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+details.opt summary{cursor:pointer;font-size:13.5px;color:var(--tx);list-style:none}
+details.opt summary::-webkit-details-marker{display:none}
+details.opt summary::before{content:"▾ ";color:var(--acc)}
+details.opt[open] summary::before{content:"▴ "}
+details.opt[open] summary{margin-bottom:8px}
+details.opt .stylerow2{margin-top:8px}
+#style-paste{margin-bottom:10px}

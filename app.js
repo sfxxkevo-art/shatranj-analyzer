@@ -1501,50 +1501,135 @@
     };
   })();
 
-  // ---- downloading games (public APIs, only when the user asks) ----
+  // ---- optional one-off import from the user's own public account ----
+  var IMPORT_LIMIT = 150;
+
+  function apiProblem(r, site) {
+    if (r.status === 403 || r.status === 429) {
+      return site + ' رفض الطلب (' + r.status + '). نزّل مبارياتك كملف PGN واستخدم الرفع فوق.';
+    }
+    var ct = '';
+    try { ct = (r.headers && r.headers.get && r.headers.get('content-type')) || ''; } catch (e) { ct = ''; }
+    if (ct && ct.indexOf('json') < 0 && ct.indexOf('pgn') < 0 && ct.indexOf('text') < 0) {
+      return site + ' رجّع صفحة حجب بدل البيانات. نزّل مبارياتك كملف PGN واستخدم الرفع فوق.';
+    }
+    return null;
+  }
+
   function fetchChessComGames(user, onCount) {
     var u = encodeURIComponent(String(user).toLowerCase());
     var base = 'https://api.chess.com/pub/player/' + u + '/games/archives';
     return fetch(base, { headers: { Accept: 'application/json' } }).then(function (r) {
-      if (r.status === 404) throw new Error('ما لقيت حساب chess.com بهذا الاسم.');
-      if (!r.ok) throw new Error('chess.com ما رد (' + r.status + '). جرّب بعد شوي.');
+      if (r.status === 404) throw new Error('ما لقيت حساب chess.com بهذا الاسم. تأكد من الاسم أو ارفع ملف PGN.');
+      var prob = apiProblem(r, 'chess.com');
+      if (prob) throw new Error(prob);
+      if (!r.ok) throw new Error('chess.com ما رد (' + r.status + '). جرّب بعد شوي أو ارفع ملف PGN.');
       return r.json();
     }).then(function (d) {
-      var months = (d.archives || []).slice(-4);
+      var months = (d.archives || []).slice(-4).reverse();
       if (!months.length) throw new Error('هذا الحساب ما عليه مباريات محفوظة.');
-      var out = [];
-      return months.reduce(function (p, url) {
-        return p.then(function () {
+      var out = [], chain = Promise.resolve();
+      months.forEach(function (url) {
+        chain = chain.then(function () {
+          if (out.length >= IMPORT_LIMIT) return;
           return fetch(url, { headers: { Accept: 'application/json' } })
-            .then(function (r) { return r.ok ? r.json() : { games: [] }; })
+            .then(function (r) { if (!r.ok) return { games: [] }; return r.json(); })
             .then(function (j) {
               (j.games || []).forEach(function (g) {
+                if (out.length >= IMPORT_LIMIT) return;
                 if (!g.pgn || (g.rules && g.rules !== 'chess')) return;
                 out.push({ id: 'cc-' + (g.uuid || out.length), site: 'chess.com', pgn: g.pgn });
               });
               if (onCount) onCount(out.length);
             });
         });
-      }, Promise.resolve()).then(function () { return out; });
+      });
+      return chain.then(function () { return out; });
     });
   }
 
   function fetchLichessGames(user, onCount) {
     var url = 'https://lichess.org/api/games/user/' + encodeURIComponent(user) +
-      '?max=150&clocks=false&evals=false&opening=true';
+      '?max=' + IMPORT_LIMIT + '&clocks=false&evals=false&opening=true';
     return fetch(url, { headers: { Accept: 'application/x-chess-pgn' } }).then(function (r) {
-      if (r.status === 404) throw new Error('ما لقيت حساب Lichess بهذا الاسم.');
-      if (!r.ok) throw new Error('Lichess ما رد (' + r.status + '). جرّب بعد شوي.');
+      if (r.status === 404) throw new Error('ما لقيت حساب Lichess بهذا الاسم. تأكد من الاسم أو ارفع ملف PGN.');
+      var prob = apiProblem(r, 'Lichess');
+      if (prob) throw new Error(prob);
+      if (!r.ok) throw new Error('Lichess ما رد (' + r.status + '). جرّب بعد شوي أو ارفع ملف PGN.');
       return r.text();
     }).then(function (txt) {
+      if (txt.indexOf('[Event ') < 0) throw new Error('Lichess رجّع صفحة بدل المباريات. نزّل مبارياتك كملف PGN واستخدم الرفع فوق.');
       var out = [];
       txt.split(/\n\s*\n(?=\[Event )/).forEach(function (chunk, i) {
         if (chunk.indexOf('[Event ') !== 0) return;
+        if (out.length >= IMPORT_LIMIT) return;
         out.push({ id: 'li-' + i, site: 'lichess', pgn: chunk });
       });
       if (onCount) onCount(out.length);
       return out;
     });
+  }
+
+  // ---- the main path: PGN files the user exports himself ----
+  function splitGames(text) {
+    var t = String(text || '').replace(/\r\n/g, '\n').trim();
+    if (!t) return [];
+    var parts = t.split(/\n\s*\n(?=\[Event )/);
+    if (parts.length === 1 && t.indexOf('[Event ') < 0) parts = t.split(/\n\s*\n/);
+    var out = [];
+    parts.forEach(function (p, i) {
+      var g = p.trim();
+      if (g.length < 20) return;
+      out.push({ id: 'f-' + Date.now() + '-' + i, site: 'ملف PGN', pgn: g });
+    });
+    return out;
+  }
+
+  function pickMe(games, typed) {
+    if (typed) return typed;
+    var counts = {};
+    games.forEach(function (g) {
+      var c = new Chess();
+      try { if (!c.load_pgn(g.pgn)) return; } catch (e) { return; }
+      var h = {};
+      try { h = c.header() || {}; } catch (e) { h = {}; }
+      [h.White, h.Black].forEach(function (n) { if (n) counts[n] = (counts[n] || 0) + 1; });
+    });
+    var best = '', bn = 0;
+    Object.keys(counts).forEach(function (k) { if (counts[k] > bn) { bn = counts[k]; best = k; } });
+    return best;
+  }
+
+  function readFiles(files, cb) {
+    var texts = [], i = 0;
+    (function next() {
+      if (i >= files.length) { cb(texts.join('\n\n')); return; }
+      var f = files[i++];
+      var fr = new FileReader();
+      fr.onload = function () { texts.push(String(fr.result || '')); next(); };
+      fr.onerror = function () { next(); };
+      fr.readAsText(f);
+    })();
+  }
+
+  function ingestText(text, label) {
+    var games = splitGames(text);
+    if (!games.length) { styleMsg('ما لقينا مباريات بالنص. تأكد إنه PGN فيه نقلات.', 'bad'); return; }
+    var typed = ($('style-user') && $('style-user').value || '').trim().replace(/^@/, '');
+    var me = pickMe(games, typed);
+    if (!me) { styleMsg('ما قدرنا نعرف اسمك من الملفات. اكتب اسمك بحقل الاسم بالأسفل.', 'bad'); return; }
+    styleMsg('عم نحلّل ' + games.length + ' مباراة…');
+    setTimeout(function () {
+      var prof;
+      try { prof = buildProfile(games, me, label); }
+      catch (e) { styleMsg(e && e.message ? e.message : 'ما قدرنا نبني ملف الأسلوب.', 'bad'); return; }
+      profile = prof;
+      lsSet(STYLE_KEY, JSON.stringify(prof));
+      lsSet(ACCT_KEY, JSON.stringify({ site: label, user: me, at: Date.now() }));
+      IDB.put(games.map(function (g, i) { return { id: g.id || ('f' + i), site: label, pgn: g.pgn }; })).catch(function () { });
+      renderStyle();
+      styleMsg('خلص — ملف أسلوبك جاهز (' + prof.games + ' مباراة).', 'ok');
+    }, 30);
   }
 
   function prettifyOpen(url) {
@@ -1695,24 +1780,22 @@
     if (styleBusy) return;
     var site = $('style-site') ? $('style-site').value : 'chess.com';
     var user = ($('style-user') ? $('style-user').value : '').trim().replace(/^@/, '');
-    if (!user) { styleMsg('اكتب اسم الحساب أول.'); return; }
+    if (!user) { styleMsg('اكتب اسم الحساب، أو ارفع ملف PGN فوق.'); return; }
     styleBusy = true;
     if ($('style-fetch')) $('style-fetch').disabled = true;
-    styleMsg('عم نجيب مبارياتك من ' + site + '…');
+    styleMsg('عم نجيب مبارياتك من ' + site + ' (مرة وحدة، بحد ' + IMPORT_LIMIT + ' مباراة)…');
     var fn = site === 'lichess' ? fetchLichessGames : fetchChessComGames;
     fn(user, function (n) { styleMsg('نزّلنا ' + n + ' مباراة…'); })
       .then(function (games) {
         if (!games.length) throw new Error('ما لقيت مباريات على هذا الحساب.');
-        styleMsg('عم نحفظ المباريات على جهازك… (' + games.length + ')');
-        return IDB.put(games.map(function (g) { return { id: g.id, site: g.site, pgn: g.pgn }; }))
-          .then(function () { return games; });
-      })
-      .then(function (games) {
-        styleMsg('عم نبني ملف الأسلوب من ' + games.length + ' مباراة…');
+        styleMsg('عم نحلّل ' + games.length + ' مباراة…');
         return new Promise(function (res, rej) {
           setTimeout(function () {
             try { res(buildProfile(games, user, site)); } catch (e) { rej(e); }
           }, 30);
+        }).then(function (prof) {
+          IDB.put(games.map(function (g) { return { id: g.id, site: g.site, pgn: g.pgn }; })).catch(function () { });
+          return prof;
         });
       })
       .then(function (prof) {
@@ -1723,7 +1806,7 @@
         styleMsg('خلص — ملف أسلوبك جاهز (' + prof.games + ' مباراة).', 'ok');
       })
       .catch(function (err) {
-        styleMsg(err && err.message ? err.message : 'صار خطأ بالتحميل. جرّب كمان مرة.', 'bad');
+        styleMsg(err && err.message ? err.message : 'صار خطأ بالتحميل. جرّب كمان مرة أو ارفع ملف PGN.', 'bad');
       })
       .then(function () {
         styleBusy = false;
@@ -1840,6 +1923,25 @@
   }
 
   if ($('style-fetch')) $('style-fetch').onclick = doStyleFetch;
+  if ($('style-file')) {
+    var fileInput = $('style-file');
+    fileInput.onchange = function () {
+      var files = fileInput.files;
+      if (!files || !files.length) return;
+      styleMsg('عم نقرا الملف…');
+      readFiles(files, function (text) {
+        ingestText(text, 'ملف PGN');
+        try { fileInput.value = ''; } catch (e) { }
+      });
+    };
+  }
+  if ($('style-use-paste')) {
+    $('style-use-paste').onclick = function () {
+      var t = ($('style-paste') && $('style-paste').value || '').trim();
+      if (!t) { styleMsg('الصق مبارياتك بصندوق النص أول.'); return; }
+      ingestText(t, 'نص ملصوق');
+    };
+  }
   if ($('style-clear')) $('style-clear').onclick = function () { clearStyle(false); };
   if ($('set-clear-style')) $('set-clear-style').onclick = function () { clearStyle(false); };
   if ($('set-clear-all')) $('set-clear-all').onclick = function () { clearStyle(true); };
