@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>التراخيص والإشعارات — chess.RA analysis</title>
+<meta name="theme-color" content="#0f1420">
+<link rel="stylesheet" href="style.css?v=25">
+<style>
+  .lic-body{background:var(--surf);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-top:12px}
+  .lic-body h2{font-size:16px;margin:18px 0 6px;color:var(--tx)}
+  .lic-body h2:first-child{margin-top:0}
+  .lic-body p,.lic-body li{font-size:13.5px;color:var(--tx2);line-height:1.7}
+  .lic-body a{color:var(--acc);text-decoration:none;word-break:break-all;direction:ltr;unicode-bidi:isolate}
+  .lic-body pre{white-space:pre-wrap;font-size:11.5px;line-height:1.55;background:#0e1522;border:1px solid var(--line);
+    border-radius:10px;padding:10px;color:#cdd6e6;direction:ltr;text-align:left;overflow-x:auto}
+  .lic-body code{font-size:11.5px;direction:ltr;unicode-bidi:embed;word-break:break-all}
+  .kv{font-size:12.5px;color:var(--tx2);margin:2px 0}
+  .ltr{direction:ltr;text-align:left;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;
+    color:var(--tx2);word-break:break-all;line-height:1.6;margin:4px 0}
+  .lic-body pre{word-break:break-all}
+  .back{display:inline-block;margin:14px 0 0;font-size:13.5px;color:var(--acc);text-decoration:none}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>التراخيص والإشعارات</h1>
+  <p class="sub">هذا التطبيق يبني على مكوّنات مفتوحة المصدر. هاي إشعاراتها ومصادرها.</p>
+</header>
+<main>
+  <div class="lic-body">
+
+    <h2>محرك الشطرنج — Stockfish (GPL-3.0)</h2>
+    <p>التطبيق يضمّن محرك Stockfish مبنياً بصيغة WebAssembly، يعمل داخل جهازك بلا إنترنت.</p>
+    <p class="kv">الحزمة: <code>stockfish.js</code> إصدار <strong>19.0.1</strong> — نسخة <code>lite, single-threaded</code></p>
+    <p class="kv">ملفا المحرك المضمّنان (نسخة upstream غير معدّلة):</p>
+    <pre>1-sf19.js
+sha256 ccb130d7ff29408531c47d859a49f91d59d4f482d05a53eb1a3231a4f624c91a
+
+1-sf19.wasm
+sha256 ee4f115bdb2d32cadf96cada104a05b5ec257d7ad6f57582190b49bc71f096de</pre>
+    <p>المصدر المطابق تماماً للنسخة المضمّنة (نفس الملفات، نفس الإصدار):<br>
+      <a href="https://github.com/nmrugg/stockfish.js/releases/tag/v19.0.1">github.com/nmrugg/stockfish.js — releases/tag/v19.0.1</a></p>
+    <p class="kv">الملفان المطابقان للنسخة المضمّنة:</p>
+    <div class="ltr">stockfish-19-lite-single.js</div>
+    <div class="ltr">stockfish-19-lite-single.wasm</div>
+    <p>كود المحرك الأصلي (Stockfish):<br>
+      <a href="https://github.com/official-stockfish/Stockfish">github.com/official-stockfish/Stockfish</a><br>
+      ومشروع المحمّل: <a href="https://github.com/nmrugg/stockfish.js">github.com/nmrugg/stockfish.js</a></p>
+    <p>الترخيص: <strong>GNU General Public License v3.0</strong>. النص الكامل جوّا التطبيق في ملف
+      <a href="LICENSE.txt">LICENSE.txt</a>، وعلى الويب:
+      <a href="https://github.com/sfxxkevo-art/shatranj-analyzer/blob/main/LICENSE">LICENSE</a>.
+      المحرك يُعاد توزيعه كما هو؛ الكود المصدري المقابل متاح من الروابط فوق.</p>
+
+    <h2>chess.js (BSD-2-Clause)</h2>
+    <p>مكتبة قواعد الشطرنج المستخدمة في التطبيق: <code>chess.js</code> إصدار 0.10.3، غير معدّلة.<br>
+      المصدر: <a href="https://github.com/jhlywa/chess.js">github.com/jhlywa/chess.js</a></p>
+    <pre>* Copyright (c) 2020, Jeff Hlywa (jhlywa@gmail.com)
+* All rights reserved.
+*
+* Redistribution and use in source and binary forms, with or without
+* modification, are permitted provided that the following conditions are met:
+*
+* 1. Redistributions of source code must retain the above copyright notice,
+*    this list of conditions and the following disclaimer.
+* 2. Redistributions in binary form must reproduce the above copyright notice,
+*    this list of conditions and the following disclaimer in the documentation
+*    and/or other materials provided with the distribution.
+*
+* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+* AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+* IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+* ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+* LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+* CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+* SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+* INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+* CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+* ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+* POSSIBILITY OF SUCH DAMAGE.
+*
+*----------------------------------------------------------------------------</pre>
+
+    <h2>قطع الشطرنج — Cburnett (CC BY-SA 3.0)</h2>
+    <p>القطع المستخدمة هي مجموعة <strong>Cburnett</strong> القياسية، مضمنة كـ SVG داخل ملف التنسيق.</p>
+    <p class="kv">المؤلف: Colin M.L. Burnett</p>
+    <p class="kv">الترخيص: CC BY-SA 3.0 —
+      <a href="https://creativecommons.org/licenses/by-sa/3.0/">creativecommons.org/licenses/by-sa/3.0</a></p>
+    <p class="kv">المصدر: <a href="https://commons.wikimedia.org/wiki/Category:SVG_chess_pieces">Wikimedia Commons — SVG chess pieces</a></p>
+
+    <h2>كود الموقع والتطبيق</h2>
+    <p>ملفات <code>index.html</code> و<code>style.css</code> و<code>app.js</code> هي كود المشروع نفسه،
+      ومتاحة تحت GPL-3.0 في
+      <a href="https://github.com/sfxxkevo-art/shatranj-analyzer">github.com/sfxxkevo-art/shatranj-analyzer</a>.</p>
+
+    <h2>إشعارات الطرف الثالث كاملة</h2>
+    <p>الملف الكامل (بالإنكليزي) جوّا التطبيق: <a href="THIRD_PARTY.md">THIRD_PARTY.md</a> — وعلى الويب:
+      <a href="https://github.com/sfxxkevo-art/shatranj-analyzer/blob/main/THIRD_PARTY.md">THIRD_PARTY.md</a></p>
+
+    <h2>الخصوصية</h2>
+    <p>التطبيق لا يرسل شيئاً لأي جهة: التحليل كله داخل جهازك، وبلا حساب وبلا إعلانات وبلا تتبّع.
+      التفاصيل في <a href="privacy.html">صفحة الخصوصية</a>.</p>
+
+  </div>
+  <a class="back" href="index.html">◀ رجوع للتحليل</a>
+</main>
+<footer class="foot">
+  <p>chess.RA analysis — Stockfish 19 (WASM) مرخّص GPLv3، وقطع Cburnett بترخيص CC BY-SA 3.0.</p>
+</footer>
+</body>
+</html>
