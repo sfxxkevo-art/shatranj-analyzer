@@ -7,23 +7,69 @@
 <meta name="description" content="تحليل مباريات الشطرنج من نص PGN: تصنيف كل نقلة ونسبة دقة ورسم تقييم، كله داخل جوالك.">
 <meta name="theme-color" content="#0f1420">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=25">
+<link rel="stylesheet" href="style.css?v=26">
 </head>
 <body>
 <header class="top">
   <h1>chess.RA analysis</h1>
-  <p class="brand">تحليل الشطرنج بالعربي — المحرك داخل جوالك</p>
-  <p class="sub">حلّل أي مباراة: تصنيف كل نقلة، دقة لكل لاعب، رسم تقييم، افتتاحية، وأهم اللحظات. المحرك يشتغل داخل جهازك.</p>
+  <p class="sub">تحليل الشطرنج بالعربي — المحرك داخل جوالك</p>
 </header>
 
 <main>
-  <div class="tabs">
-    <button id="tab-play" class="tab on">العب</button>
-    <button id="tab-pgn" class="tab">لصق PGN</button>
-    <button id="tab-saved" class="tab">محفوظات</button>
-  </div>
+  <!-- ============ تحليل ============ -->
+  <section id="pane-analysis" class="pane">
+    <label class="lbl" for="pgn">الصق نص المباراة (PGN)</label>
+    <textarea id="pgn" rows="6" dir="ltr" placeholder="[Event ...] 1. e4 e5 2. Nf3 ..."></textarea>
+    <div class="row"><button id="btn-pgn" class="primary">حلّل المباراة</button></div>
+    <p id="pgn-msg" class="msg"></p>
 
-  <section id="pane-play" class="pane">
+    <section id="prog" class="prog hide">
+      <div class="bar"><div id="bar-in" class="bar-in"></div></div>
+      <div class="prog-row">
+        <span id="prog-txt">عم نحلّل…</span>
+        <button id="btn-stop" class="ghost">إيقاف</button>
+      </div>
+    </section>
+
+    <section id="res" class="res hide">
+      <div class="revwrap">
+        <div class="boardwrap">
+          <div id="rboard" class="board"></div>
+          <svg id="rarrow" class="arrow" viewBox="0 0 8 8" preserveAspectRatio="none"></svg>
+        </div>
+        <div class="turnbar">
+          <span id="rmove" class="turn">بداية المباراة</span>
+          <span id="reval" class="evalnum" dir="ltr">0.0</span>
+        </div>
+        <div class="brow">
+          <button id="r-first" class="ghost">⏮</button>
+          <button id="r-prev" class="ghost">◀ السابقة</button>
+          <button id="r-next" class="primary">التالية ▶</button>
+          <button id="r-last" class="ghost">⏭</button>
+        </div>
+        <p id="rtip" class="tip">—</p>
+        <p id="ropen" class="ropen hide"></p>
+      </div>
+      <div class="cards">
+        <div class="card"><div class="pname" id="name-w">الأبيض</div><div class="acc" id="acc-w">—</div><div class="acc-l">دقة</div></div>
+        <div class="card"><div class="pname" id="name-b">الأسود</div><div class="acc" id="acc-b">—</div><div class="acc-l">دقة</div></div>
+      </div>
+      <div class="graph"><canvas id="eval" height="180"></canvas></div>
+      <div id="sweep" class="sweep"></div>
+      <div id="summary" class="summary"></div>
+      <div class="row2">
+        <button id="btn-copy" class="ghost">نسخ التقرير</button>
+        <button id="btn-share" class="ghost">مشاركة</button>
+        <button id="btn-save2" class="ghost">حفظ المباراة</button>
+      </div>
+      <div id="report" class="report"></div>
+      <h2 class="h2">النقلات</h2>
+      <div id="moves" class="moves"></div>
+    </section>
+  </section>
+
+  <!-- ============ العب ============ -->
+  <section id="pane-play" class="pane hide">
     <div class="livebar">
       <span id="livebadge" class="badge">—</span>
       <span id="livesan" class="livesan" dir="ltr"></span>
@@ -36,10 +82,13 @@
       <span id="turn" class="turn">دور الأبيض</span>
       <span id="evalnum" class="evalnum" dir="ltr">0.0</span>
     </div>
+
     <div class="modebar">
       <button id="mode-friend" class="seg on">ضد صديق</button>
       <button id="mode-engine" class="seg">ضد المحرك</button>
+      <button id="mode-style" class="seg">بوت أسلوبي</button>
     </div>
+
     <div id="engrow" class="engrow hide">
       <div class="eng-line">
         <span class="lbl2">قوة المحرك</span>
@@ -48,6 +97,12 @@
       </div>
       <button id="eng-side" class="ghost">ألعب أبيض</button>
     </div>
+
+    <div id="stylerow" class="engrow hide">
+      <p id="style-play-note" class="kv2">البوت يلعب بأسلوبك من ملف «أسلوبي». بوت مستوحى من أسلوبك، مش نسخة منك.</p>
+      <button id="style-play-side" class="ghost">ألعب أبيض</button>
+    </div>
+
     <div class="brow">
       <button id="btn-hint" class="primary">أفضل نقلة</button>
       <button id="btn-undo" class="ghost">تراجع</button>
@@ -55,79 +110,118 @@
       <button id="btn-new" class="ghost">لعبة جديدة</button>
       <button id="btn-save" class="ghost">حفظ</button>
     </div>
-    <label class="sw"><input type="checkbox" id="opt-anim" checked><span>حركة سلسة للقطع</span></label>
     <p id="tip" class="tip">اختار قطعة وانقر على المربع اللي بدك تحرّكها إله.</p>
     <div id="pacc" class="summary"></div>
     <h2 class="h2">نقلات اللعبة</h2>
     <div id="playlog" class="moves playlog"></div>
   </section>
 
-  <section id="pane-pgn" class="pane hide">
-    <label class="lbl" for="pgn">الصق نص المباراة (PGN)</label>
-    <textarea id="pgn" rows="7" dir="ltr" placeholder="[Event ...] 1. e4 e5 2. Nf3 ..."></textarea>
-    <div class="row"><button id="btn-pgn" class="primary">حلّل المباراة</button></div>
-    <p id="pgn-msg" class="msg"></p>
+  <!-- ============ أسلوبي ============ -->
+  <section id="pane-style" class="pane hide">
+    <h2 class="h2 first">بوت يتعلّم من أسلوبك</h2>
+    <p class="kv2">اكتب اسم حسابك، والتطبيق ينزّل مبارياتك على جهازك ويبني ملف أسلوب، والبوت يلعب بنفس النمط.
+      <strong>بوت مستوحى من أسلوبك، مش نسخة منك.</strong></p>
+
+    <div class="stylerow2">
+      <select id="style-site" aria-label="الموقع">
+        <option value="chess.com">chess.com</option>
+        <option value="lichess">Lichess</option>
+      </select>
+      <input id="style-user" type="text" dir="ltr" placeholder="اسم الحساب" autocomplete="off" autocapitalize="off" spellcheck="false">
+    </div>
+    <div class="row">
+      <button id="style-fetch" class="primary">جيب مبارياتي وابنِ ملف أسلوبي</button>
+    </div>
+    <p id="style-msg" class="msg"></p>
+    <div id="style-profile" class="styleprofile"></div>
+
+    <div class="row2">
+      <button id="style-goban" class="ghost hide">العب ضد بوت أسلوبك</button>
+      <button id="style-clear" class="ghost">امسح بيانات حسابي</button>
+    </div>
+
+    <p class="privacy">
+      مبارياتك تنزل على جهازك بس، وما تنرفع لأي خدمة. التحليل كله محلي على جهازك.
+      الحساب اختياري، وبضغطة وحدة بتمسح كل شي (المباريات وملف الأسلوب).
+      التحميل يحتاج إنترنت مرة واحدة بس؛ بعدها البوت يشتغل بلا نت.
+    </p>
   </section>
 
+  <!-- ============ محفوظات ============ -->
   <section id="pane-saved" class="pane hide">
     <p class="lbl">مبارياتك المحفوظة على هذا الجهاز</p>
     <div id="savedlist" class="games"></div>
     <p id="saved-empty" class="msg">ما في مباريات محفوظة بعد. العب أو حلّل مباراة واضغط «حفظ».</p>
   </section>
 
-  <section id="prog" class="prog hide">
-    <div class="bar"><div id="bar-in" class="bar-in"></div></div>
-    <div class="prog-row">
-      <span id="prog-txt">عم نحلّل…</span>
-      <button id="btn-stop" class="ghost">إيقاف</button>
-    </div>
-  </section>
+  <!-- ============ إعدادات ============ -->
+  <section id="pane-settings" class="pane hide">
+    <h2 class="h2 first">الإعدادات</h2>
 
-  <section id="res" class="res hide">
-    <div class="revwrap">
-      <div class="boardwrap">
-        <div id="rboard" class="board"></div>
-        <svg id="rarrow" class="arrow" viewBox="0 0 8 8" preserveAspectRatio="none"></svg>
-      </div>
-      <div class="turnbar">
-        <span id="rmove" class="turn">بداية المباراة</span>
-        <span id="reval" class="evalnum" dir="ltr">0.0</span>
-      </div>
-      <div class="brow">
-        <button id="r-first" class="ghost">⏮</button>
-        <button id="r-prev" class="ghost">◀ السابقة</button>
-        <button id="r-next" class="primary">التالية ▶</button>
-        <button id="r-last" class="ghost">⏭</button>
-      </div>
-      <p id="rtip" class="tip">—</p>
-      <p id="ropen" class="ropen hide"></p>
+    <div class="setrow">
+      <label class="sw"><input type="checkbox" id="opt-anim" checked><span>حركة سلسة للقطع</span></label>
+      <p class="setnote">إذا التلفون ضعيف، اطفيها وبتصير النقلات تنطّ فوراً.</p>
     </div>
-    <div class="cards">
-      <div class="card"><div class="pname" id="name-w">الأبيض</div><div class="acc" id="acc-w">—</div><div class="acc-l">دقة</div></div>
-      <div class="card"><div class="pname" id="name-b">الأسود</div><div class="acc" id="acc-b">—</div><div class="acc-l">دقة</div></div>
+
+    <div class="setrow">
+      <label class="sw"><input type="checkbox" id="opt-hint" checked><span>إظهار «أفضل نقلة» دايماً</span></label>
+      <p class="setnote">نفس زر «أفضل نقلة» اللي بصفحة اللعب — الاختيار ينحفظ.</p>
     </div>
-    <div class="graph"><canvas id="eval" height="180"></canvas></div>
-    <div id="sweep" class="sweep"></div>
-    <div id="summary" class="summary"></div>
+
+    <div class="setrow">
+      <label class="sw"><input type="checkbox" id="opt-arrow-off"><span>إخفاء سهم أفضل نقلة أثناء لعب البوت</span></label>
+      <p class="setnote">يفيد إذا بتحس السهم بيكشف نقلة الخصم.</p>
+    </div>
+
+    <h2 class="h2">البيانات</h2>
+    <p class="setnote">ملف الأسلوب والمباريات المحمّلة محفوظة على جهازك بس.</p>
     <div class="row2">
-      <button id="btn-copy" class="ghost">نسخ التقرير</button>
-      <button id="btn-share" class="ghost">مشاركة</button>
-      <button id="btn-save2" class="ghost">حفظ المباراة</button>
+      <button id="set-clear-style" class="ghost">امسح بيانات الحساب</button>
+      <button id="set-clear-all" class="ghost">امسح كل شي</button>
     </div>
-    <div id="report" class="report"></div>
-    <h2 class="h2">النقلات</h2>
-    <div id="moves" class="moves"></div>
+    <p id="set-msg" class="msg"></p>
+
+    <h2 class="h2">عن التطبيق</h2>
+    <p class="setnote">chess.RA analysis — محرك Stockfish 19 يعمل داخل جهازك.</p>
+    <div class="row2">
+      <a class="ghost linkbtn" href="licenses.html">التراخيص والمصادر</a>
+      <a class="ghost linkbtn" href="privacy.html">الخصوصية</a>
+    </div>
+    <p class="setnote" id="app-ver">الإصدار 1.3</p>
   </section>
 </main>
 
+<nav class="tabbar" aria-label="أقسام التطبيق">
+  <button id="tab-analysis" class="tabbtn on" aria-label="تحليل">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5m0 14h16M7 15l3-4 3 2 4-6"/></svg>
+    <span>تحليل</span>
+  </button>
+  <button id="tab-play" class="tabbtn" aria-label="العب">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7" fill="currentColor"/><rect x="3" y="14" width="7" height="7" fill="currentColor"/><rect x="14" y="14" width="7" height="7"/></svg>
+    <span>العب</span>
+  </button>
+  <button id="tab-style" class="tabbtn" aria-label="أسلوبي">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>
+    <span>أسلوبي</span>
+  </button>
+  <button id="tab-saved" class="tabbtn" aria-label="محفوظات">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg>
+    <span>محفوظات</span>
+  </button>
+  <button id="tab-settings" class="tabbtn" aria-label="إعدادات">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+    <span>إعدادات</span>
+  </button>
+</nav>
+
 <footer class="foot">
-  <p>المحرك: Stockfish 19 (WASM) يشتغل محلياً في المتصفح، مرخّص GPLv3. تصنيف «بريليانت» حكم تقديري وقد يختلف عن chess.com. الترقية تلقائياً لوزير.</p>
-  <p>قطع الشطرنج: Cburnett — <a class="lic" href="https://creativecommons.org/licenses/by-sa/3.0/" rel="license">CC BY-SA 3.0</a>. القطع مشتقة من مجموعة Cburnett ومتاحة تحت نفس الترخيص.</p>
+  <p>المحرك: Stockfish 19 (WASM) يشتغل محلياً، مرخّص GPLv3. تصنيف «بريليانت» حكم تقديري وقد يختلف عن chess.com. الترقية تلقائياً لوزير.</p>
+  <p>قطع الشطرنج: Cburnett — <a class="lic" href="https://creativecommons.org/licenses/by-sa/3.0/" rel="license">CC BY-SA 3.0</a>.</p>
   <p><a class="lic" href="privacy.html">الخصوصية</a> · <a class="lic" href="licenses.html">التراخيص والمصادر</a> · <a class="lic" href="https://github.com/sfxxkevo-art/shatranj-analyzer/blob/main/THIRD_PARTY.md">إشعارات الطرف الثالث</a></p>
 </footer>
 
 <script src="chess.js"></script>
-<script src="app.js?v=25"></script>
+<script src="app.js?v=26"></script>
 <script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){});});}</script>
 </body>
 </html>

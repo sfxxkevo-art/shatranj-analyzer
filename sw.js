@@ -1,5 +1,5 @@
-const CACHE = 'chessra-v6';
-const SHELL = ['./', './index.html', './style.css?v=25', './app.js?v=25', './chess.js', './manifest.webmanifest', './privacy.html'];
+const CACHE = 'chessra-v7';
+const SHELL = ['./', './index.html', './style.css?v=26', './app.js?v=26', './chess.js', './manifest.webmanifest', './privacy.html'];
 const ENGINE = ['./1-sf19.js', './1-sf19.wasm'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL.concat(ENGINE)); }).then(function () { return self.skipWaiting(); }));

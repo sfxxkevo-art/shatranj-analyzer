@@ -30,18 +30,21 @@
                 bk: '\u265A', bq: '\u265B', br: '\u265C', bb: '\u265D', bn: '\u265E', bp: '\u265F' };
 
   // ---------- tabs ----------
+  var TABS = ['analysis', 'play', 'style', 'saved', 'settings'];
   function setTab(name) {
-    [['play', $('tab-play')], ['pgn', $('tab-pgn')], ['saved', $('tab-saved')]].forEach(function (p) {
-      if (!p[1]) return;
-      p[1].classList.toggle('on', p[0] === name);
-      var pane = $('pane-' + p[0]);
-      if (pane) pane.classList.toggle('hide', p[0] !== name);
+    TABS.forEach(function (t) {
+      var b = $('tab-' + t), pane = $('pane-' + t);
+      if (b) b.classList.toggle('on', t === name);
+      if (pane) pane.classList.toggle('hide', t !== name);
     });
     if (name === 'saved') renderSaved();
+    if (name === 'style') renderStyle();
+    try { window.scrollTo(0, 0); } catch (e) { }
   }
-  $('tab-play').onclick = function () { setTab('play'); };
-  $('tab-pgn').onclick = function () { setTab('pgn'); };
-  if ($('tab-saved')) $('tab-saved').onclick = function () { setTab('saved'); };
+  TABS.forEach(function (t) {
+    var b = $('tab-' + t);
+    if (b) b.onclick = function () { setTab(t); };
+  });
 
   // ---------- engine ----------
   var worker = null;
@@ -773,6 +776,8 @@
   var lastMove = null, playBusy = true;
   var animOn = lsGet('chessra.anim', '1') === '1';
   var vsEngine = lsGet('chessra.mode', 'friend') === 'engine';
+  var vsStyle = lsGet('chessra.mode', 'friend') === 'style';
+  var arrowOffBot = lsGet('chessra.arrowoff', '0') === '1';
   var engLevel = parseInt(lsGet('chessra.level', '4'), 10) || 4;
   var userSide = lsGet('chessra.side', 'w') === 'b' ? 'b' : 'w';
   var engW = null, engThinking = false;
@@ -837,6 +842,7 @@
   function renderArrow() {
     var svg = $('arrow');
     while (svg.firstChild) svg.removeChild(svg.firstChild);
+    if (arrowOffBot && (vsEngine || vsStyle)) return;
     if (!arrowOn || !curEval || !curEval.best || curEval.best.length < 4) return;
     drawArrow(svg, curEval.best.slice(0, 2), curEval.best.slice(2, 4), flip);
   }
@@ -1163,12 +1169,20 @@
     p.then(function (bm) { cb(bm); }, function () { cb(null); });
   }
   function maybeEngineMove() {
-    if (!vsEngine || engThinking) return;
+    if ((!vsEngine && !vsStyle) || engThinking) return;
     try { if (pg.game_over()) return; } catch (e) { }
     if (pg.turn() === userSide) return;
     engThinking = true; playBusy = true;
-    $('tip').textContent = 'المحرك عم يفكّر…';
+    $('tip').textContent = vsStyle ? 'بوت أسلوبك عم يفكّر…' : 'المحرك عم يفكّر…';
     var fen = pg.fen();
+    if (vsStyle) {
+      styleBotMove(function (from, to, promo) {
+        engThinking = false;
+        if (!from) { playBusy = false; return; }
+        playMove(from, to, promo || 'q');
+      });
+      return;
+    }
     engBest(fen, function (bm) {
       engThinking = false;
       if (!bm || bm === '(none)' || bm.length < 4) { playBusy = false; return; }
@@ -1361,18 +1375,26 @@
 
   // ---- mode switches ----
   function setMode(m) {
+    if (m === 'style' && !profile) {
+      setTab('style');
+      styleMsg('ابنِ ملف أسلوبك أول، وبعدها بوت الأسلوب بيشتغل.');
+      return;
+    }
     vsEngine = (m === 'engine');
-    lsSet('chessra.mode', vsEngine ? 'engine' : 'friend');
-    var f = $('mode-friend'), e = $('mode-engine'), row = $('engrow');
-    if (f) f.classList.toggle('on', !vsEngine);
-    if (e) e.classList.toggle('on', vsEngine);
-    if (row) row.classList.toggle('hide', !vsEngine);
+    vsStyle = (m === 'style');
+    lsSet('chessra.mode', m);
+    [['friend', $('mode-friend')], ['engine', $('mode-engine')], ['style', $('mode-style')]].forEach(function (p) {
+      if (p[1]) p[1].classList.toggle('on', p[0] === m);
+    });
+    if ($('engrow')) $('engrow').classList.toggle('hide', !vsEngine);
+    if ($('stylerow')) $('stylerow').classList.toggle('hide', !vsStyle);
     if (vsEngine) applyLevel();
-    if (engThinking) { engThinking = false; }
+    engThinking = false;
     newGame();
   }
   if ($('mode-friend')) $('mode-friend').onclick = function () { setMode('friend'); };
   if ($('mode-engine')) $('mode-engine').onclick = function () { setMode('engine'); };
+  if ($('mode-style')) $('mode-style').onclick = function () { setMode('style'); };
   if ($('eng-strength')) {
     $('eng-strength').value = String(engLevel);
     $('eng-strength').oninput = $('eng-strength').onchange = function () {
@@ -1404,12 +1426,459 @@
     };
   }
 
+
+  // ================= style profile: a bot that plays like you =================
+  var STYLE_KEY = 'chessra.style', ACCT_KEY = 'chessra.acct';
+  var styleBusy = false;
+  var profile = null;
+  try { profile = JSON.parse(lsGet(STYLE_KEY, 'null')); } catch (e) { profile = null; }
+
+  function clamp01(x) { return x < 0 ? 0 : (x > 1 ? 1 : x); }
+
+  function styleMsg(t, cls) {
+    var el = $('style-msg');
+    if (!el) return;
+    el.textContent = t || '';
+    el.className = 'msg' + (cls ? ' ' + cls : '');
+  }
+
+  // ---- local game store (IndexedDB, so hundreds of PGNs fit) ----
+  var IDB = (function () {
+    var db = null;
+    function open() {
+      return new Promise(function (res, rej) {
+        if (db) return res(db);
+        if (!window.indexedDB) return rej(new Error('التخزين المحلي مش متاح بهذا المتصفح.'));
+        var r = indexedDB.open('chessra', 1);
+        r.onupgradeneeded = function () {
+          var d = r.result;
+          if (!d.objectStoreNames.contains('games')) d.createObjectStore('games', { keyPath: 'id' });
+        };
+        r.onsuccess = function () { db = r.result; res(db); };
+        r.onerror = function () { rej(r.error || new Error('ما قدرنا نفتح التخزين المحلي.')); };
+      });
+    }
+    function store(mode) {
+      return open().then(function (d) { return d.transaction('games', mode).objectStore('games'); });
+    }
+    return {
+      put: function (rows) {
+        return store('readwrite').then(function (st) {
+          return new Promise(function (res, rej) {
+            rows.forEach(function (r) { st.put(r); });
+            st.transaction.oncomplete = function () { res(rows.length); };
+            st.transaction.onerror = function () { rej(st.transaction.error); };
+          });
+        });
+      },
+      all: function () {
+        return store('readonly').then(function (st) {
+          return new Promise(function (res, rej) {
+            var out = [], q = st.openCursor();
+            q.onsuccess = function () { var c = q.result; if (c) { out.push(c.value); c.continue(); } else res(out); };
+            q.onerror = function () { rej(q.error); };
+          });
+        });
+      },
+      count: function () {
+        return store('readonly').then(function (st) {
+          return new Promise(function (res) {
+            var q = st.count();
+            q.onsuccess = function () { res(q.result || 0); };
+            q.onerror = function () { res(0); };
+          });
+        });
+      },
+      clear: function () {
+        return store('readwrite').then(function (st) {
+          return new Promise(function (res, rej) {
+            st.clear();
+            st.transaction.oncomplete = function () { res(true); };
+            st.transaction.onerror = function () { rej(st.transaction.error); };
+          });
+        });
+      }
+    };
+  })();
+
+  // ---- downloading games (public APIs, only when the user asks) ----
+  function fetchChessComGames(user, onCount) {
+    var u = encodeURIComponent(String(user).toLowerCase());
+    var base = 'https://api.chess.com/pub/player/' + u + '/games/archives';
+    return fetch(base, { headers: { Accept: 'application/json' } }).then(function (r) {
+      if (r.status === 404) throw new Error('ما لقيت حساب chess.com بهذا الاسم.');
+      if (!r.ok) throw new Error('chess.com ما رد (' + r.status + '). جرّب بعد شوي.');
+      return r.json();
+    }).then(function (d) {
+      var months = (d.archives || []).slice(-4);
+      if (!months.length) throw new Error('هذا الحساب ما عليه مباريات محفوظة.');
+      var out = [];
+      return months.reduce(function (p, url) {
+        return p.then(function () {
+          return fetch(url, { headers: { Accept: 'application/json' } })
+            .then(function (r) { return r.ok ? r.json() : { games: [] }; })
+            .then(function (j) {
+              (j.games || []).forEach(function (g) {
+                if (!g.pgn || (g.rules && g.rules !== 'chess')) return;
+                out.push({ id: 'cc-' + (g.uuid || out.length), site: 'chess.com', pgn: g.pgn });
+              });
+              if (onCount) onCount(out.length);
+            });
+        });
+      }, Promise.resolve()).then(function () { return out; });
+    });
+  }
+
+  function fetchLichessGames(user, onCount) {
+    var url = 'https://lichess.org/api/games/user/' + encodeURIComponent(user) +
+      '?max=150&clocks=false&evals=false&opening=true';
+    return fetch(url, { headers: { Accept: 'application/x-chess-pgn' } }).then(function (r) {
+      if (r.status === 404) throw new Error('ما لقيت حساب Lichess بهذا الاسم.');
+      if (!r.ok) throw new Error('Lichess ما رد (' + r.status + '). جرّب بعد شوي.');
+      return r.text();
+    }).then(function (txt) {
+      var out = [];
+      txt.split(/\n\s*\n(?=\[Event )/).forEach(function (chunk, i) {
+        if (chunk.indexOf('[Event ') !== 0) return;
+        out.push({ id: 'li-' + i, site: 'lichess', pgn: chunk });
+      });
+      if (onCount) onCount(out.length);
+      return out;
+    });
+  }
+
+  function prettifyOpen(url) {
+    if (!url) return '';
+    var seg = String(url).split('/').pop() || '';
+    return seg.replace(/-/g, ' ').replace(/%20/g, ' ').trim();
+  }
+
+  // ---- turning games into numbers ----
+  function analyzePgn(pgn, me) {
+    var c = new Chess(), ok = false;
+    try { ok = c.load_pgn(pgn); } catch (e) { ok = false; }
+    if (!ok) return null;
+    var h = {};
+    try { h = c.header() || {}; } catch (e) { h = {}; }
+    var m = String(me).toLowerCase();
+    var iAmW = String(h.White || '').toLowerCase() === m;
+    var iAmB = String(h.Black || '').toLowerCase() === m;
+    if (!iAmW && !iAmB) return null;
+    if (h.FEN) return null;                    // not a normal game from the start
+    var moves = c.history({ verbose: true });
+    if (!moves.length || moves.length < 8) return null;
+    var g = new Chess(), san = [];
+    var caps = 0, checks = 0, ks = 0, myMoves = 0, castlePly = 0, firstCap = 0;
+    for (var i = 0; i < moves.length; i++) {
+      var mv = moves[i], moverWhite = (i % 2 === 0), mine = (moverWhite === iAmW);
+      if (mine) {
+        myMoves++;
+        if (mv.flags.indexOf('c') >= 0) caps++;
+        if (mv.san.indexOf('+') >= 0 || mv.san.indexOf('#') >= 0) checks++;
+        if (!castlePly && (mv.san === 'O-O' || mv.san === 'O-O-O')) castlePly = i + 1;
+        var f = mv.to.charAt(0), rk = parseInt(mv.to.charAt(1), 10);
+        var ksSide = (f >= 'f' && f <= 'h') && (iAmW ? rk >= 5 : rk <= 4);
+        if (ksSide && i < 24) ks++;
+      }
+      if (!firstCap && mv.flags.indexOf('c') >= 0) firstCap = i + 1;
+      try { g.move({ from: mv.from, to: mv.to, promotion: mv.promotion }); } catch (e) { break; }
+      san.push(mv.san);
+    }
+    var res = h.Result || '*';
+    var myRes = res === '1-0' ? (iAmW ? 'w' : 'l') : (res === '0-1' ? (iAmW ? 'l' : 'w') : 'd');
+    var elo = parseInt(iAmW ? h.WhiteElo : h.BlackElo, 10) || 0;
+    return {
+      san: san, open: h.Opening || prettifyOpen(h.ECOUrl) || h.ECO || san.slice(0, 6).join(' '), res: myRes,
+      caps: caps, checks: checks, ks: ks, myMoves: myMoves, castlePly: castlePly,
+      firstCap: firstCap, plies: moves.length, elo: elo
+    };
+  }
+
+  function buildProfile(games, me, site) {
+    var rows = [];
+    for (var i = 0; i < games.length; i++) {
+      var a = analyzePgn(games[i].pgn, me);
+      if (a) rows.push(a);
+    }
+    if (rows.length < 3) throw new Error('لقيت ' + rows.length + ' مباراة بس — محتاج ٣ على الأقل.');
+    var elos = rows.map(function (r) { return r.elo; }).filter(function (x) { return x > 0; })
+      .sort(function (a, b) { return a - b; });
+    var rating = elos.length ? elos[Math.floor(elos.length / 2)] : 0;
+    var opens = {}, lines = {}, plies = 0, caps = 0, checks = 0, ks = 0, myMoves = 0;
+    var castle = [], firsts = [], W = 0, L = 0, D = 0;
+    rows.forEach(function (r) {
+      var o = opens[r.open] || (opens[r.open] = { n: 0, w: 0, d: 0, l: 0 });
+      o.n++;
+      if (r.res === 'w') { o.w++; W++; } else if (r.res === 'l') { o.l++; L++; } else { o.d++; D++; }
+      var key = r.san.slice(0, 8).join(' ');
+      lines[key] = (lines[key] || 0) + 1;
+      plies += r.plies; caps += r.caps; checks += r.checks; ks += r.ks; myMoves += r.myMoves;
+      if (r.castlePly) castle.push(r.castlePly);
+      if (r.firstCap) firsts.push(r.firstCap);
+    });
+    var n = rows.length;
+    function avg(a) { return a.length ? a.reduce(function (x, y) { return x + y; }, 0) / a.length : 0; }
+    var openList = Object.keys(opens).map(function (k) {
+      var o = opens[k];
+      return { name: k, n: o.n, w: o.w, d: o.d, l: o.l };
+    }).sort(function (a, b) { return b.n - a.n; }).slice(0, 6);
+    var lineList = Object.keys(lines).map(function (k) {
+      return { seq: k.split(' '), n: lines[k] };
+    }).sort(function (a, b) { return b.n - a.n; }).slice(0, 12);
+    var castleAvg = avg(castle);
+    var prof = {
+      v: 1, site: site, user: me, at: Date.now(), games: n,
+      rating: rating, plies: Math.round(plies / n),
+      open: openList, lines: lineList,
+      castleAvg: Math.round(castleAvg * 10) / 10,
+      castleEarly: castle.length ? castle.filter(function (x) { return x <= 12; }).length / castle.length : 0,
+      ksPct: myMoves ? ks / myMoves : 0,
+      capsPer: Math.round((caps / n) * 10) / 10,
+      checksPer: Math.round((checks / n) * 10) / 10,
+      firstTrade: Math.round(avg(firsts) * 10) / 10,
+      w: W, d: D, l: L
+    };
+    prof.aggr = Math.round((clamp01((prof.ksPct - 0.04) / 0.18) * 0.6 + clamp01(prof.checksPer / 2) * 0.4) * 100) / 100;
+    prof.trade = Math.round(clamp01((prof.capsPer - 2) / 10) * 100) / 100;
+    return prof;
+  }
+
+  // ---- the style tab ----
+  function styleLabel(p) {
+    var a = p.aggr, t = p.trade;
+    var play = a > 0.6 ? 'هجومي' : (a < 0.35 ? 'هادئ' : 'متوازن');
+    var tr = t > 0.6 ? 'بيبادل كتير' : (t < 0.35 ? 'بيحافظ على قطعه' : 'تبادلي بالوسط');
+    return play + ' · ' + tr;
+  }
+
+  function renderStyle() {
+    var box = $('style-profile');
+    if (!box) return;
+    var acct = null;
+    try { acct = JSON.parse(lsGet(ACCT_KEY, 'null')); } catch (e) { acct = null; }
+    if (acct) {
+      if ($('style-user') && !$('style-user').value) $('style-user').value = acct.user || '';
+      if ($('style-site') && acct.site) $('style-site').value = acct.site;
+    }
+    if (!profile) {
+      box.innerHTML = '<p class="msg">ما في ملف أسلوب بعد.</p>';
+      if ($('style-goban')) $('style-goban').classList.add('hide');
+      return;
+    }
+    if ($('style-goban')) $('style-goban').classList.remove('hide');
+    var p = profile;
+    var d = new Date(p.at);
+    var when = '';
+    try { when = d.toLocaleDateString('ar-EG'); } catch (e) { when = ''; }
+    var total = p.w + p.d + p.l;
+    var html = '';
+    html += '<div class="statgrid">';
+    html += '<div class="stat"><div class="k">المباريات</div><div class="v">' + p.games + '</div><div class="s">' + esc(p.site) + ' · ' + esc(p.user) + '</div></div>';
+    html += '<div class="stat"><div class="k">تقييمك</div><div class="v">' + (p.rating || '—') + '</div><div class="s">' + (total ? p.w + ' فوز / ' + p.d + ' تعادل / ' + p.l + ' خسارة' : '') + '</div></div>';
+    html += '<div class="stat"><div class="k">نمطك</div><div class="v" style="font-size:14px">' + esc(styleLabel(p)) + '</div><div class="s">من نقلاتك بالـ٢٤ الأولى</div></div>';
+    html += '<div class="stat"><div class="k">التبييت</div><div class="v">' + (p.castleAvg ? 'نقلة ' + p.castleAvg : '—') + '</div><div class="s">' + Math.round(p.castleEarly * 100) + '% بيّت بدري</div></div>';
+    html += '<div class="stat"><div class="k">تبادل القطع</div><div class="v">' + p.capsPer + '</div><div class="s">أكلات بالمباراة (متوسط)</div></div>';
+    html += '<div class="stat"><div class="k">أول تبادل</div><div class="v">' + (p.firstTrade ? 'نقلة ' + p.firstTrade : '—') + '</div><div class="s">متوسط طول المباراة ' + p.plies + ' نقلة</div></div>';
+    html += '</div>';
+    if (p.open && p.open.length) {
+      html += '<h2 class="h2">افتتاحياتك الأكثر</h2>';
+      p.open.forEach(function (o) {
+        var sc = o.n ? Math.round(((o.w + o.d * 0.5) / o.n) * 100) : 0;
+        html += '<div class="opl"><span class="on">' + esc(o.name) + '</span><span class="oc">' + o.n + ' مرة · ' + sc + '%</span></div>';
+      });
+    }
+    html += '<p class="setnote" style="margin-top:12px">آخر تحديث: ' + esc(when) + ' · البوت بيستخدم هالأرقام باختيار نقلاته.</p>';
+    box.innerHTML = html;
+  }
+
+  function doStyleFetch() {
+    if (styleBusy) return;
+    var site = $('style-site') ? $('style-site').value : 'chess.com';
+    var user = ($('style-user') ? $('style-user').value : '').trim().replace(/^@/, '');
+    if (!user) { styleMsg('اكتب اسم الحساب أول.'); return; }
+    styleBusy = true;
+    if ($('style-fetch')) $('style-fetch').disabled = true;
+    styleMsg('عم نجيب مبارياتك من ' + site + '…');
+    var fn = site === 'lichess' ? fetchLichessGames : fetchChessComGames;
+    fn(user, function (n) { styleMsg('نزّلنا ' + n + ' مباراة…'); })
+      .then(function (games) {
+        if (!games.length) throw new Error('ما لقيت مباريات على هذا الحساب.');
+        styleMsg('عم نحفظ المباريات على جهازك… (' + games.length + ')');
+        return IDB.put(games.map(function (g) { return { id: g.id, site: g.site, pgn: g.pgn }; }))
+          .then(function () { return games; });
+      })
+      .then(function (games) {
+        styleMsg('عم نبني ملف الأسلوب من ' + games.length + ' مباراة…');
+        return new Promise(function (res, rej) {
+          setTimeout(function () {
+            try { res(buildProfile(games, user, site)); } catch (e) { rej(e); }
+          }, 30);
+        });
+      })
+      .then(function (prof) {
+        profile = prof;
+        lsSet(STYLE_KEY, JSON.stringify(prof));
+        lsSet(ACCT_KEY, JSON.stringify({ site: site, user: user, at: Date.now() }));
+        renderStyle();
+        styleMsg('خلص — ملف أسلوبك جاهز (' + prof.games + ' مباراة).', 'ok');
+      })
+      .catch(function (err) {
+        styleMsg(err && err.message ? err.message : 'صار خطأ بالتحميل. جرّب كمان مرة.', 'bad');
+      })
+      .then(function () {
+        styleBusy = false;
+        if ($('style-fetch')) $('style-fetch').disabled = false;
+      });
+  }
+
+  function clearStyle(all) {
+    var p = IDB.clear().catch(function () { });
+    p.then(function () {
+      try { LS.removeItem(STYLE_KEY); LS.removeItem(ACCT_KEY); } catch (e) { }
+      profile = null;
+      if (all) {
+        ['chessra.hint', 'chessra.anim', 'chessra.mode', 'chessra.level', 'chessra.side',
+          'chessra.arrowoff', 'chessra.saved'].forEach(function (k) { try { LS.removeItem(k); } catch (e) { } });
+        playRows = []; pg = new Chess(); lastMove = null; curEval = null;
+        arrowOn = true; animOn = true; vsEngine = false; vsStyle = false;
+        if ($('mode-friend')) $('mode-friend').classList.add('on');
+        if ($('mode-engine')) $('mode-engine').classList.remove('on');
+        if ($('mode-style')) $('mode-style').classList.remove('on');
+        if ($('engrow')) $('engrow').classList.add('hide');
+        if ($('stylerow')) $('stylerow').classList.add('hide');
+        renderBoard(); renderPlay(); renderSaved(); setHint(true); setAnim(true);
+      }
+      renderStyle();
+      styleMsg(all ? 'امسحت كل شي من هذا الجهاز.' : 'امسحت بيانات الحساب من هذا الجهاز.', 'ok');
+      var m = $('set-msg');
+      if (m) m.textContent = all ? 'امسحت كل شي من هذا الجهاز.' : 'امسحت بيانات الحساب من هذا الجهاز.';
+    });
+  }
+
+  // ---- the bot itself ----
+  function bookMove() {
+    if (!profile || !profile.lines || !profile.lines.length) return null;
+    var hist = pg.history();
+    var best = null;
+    profile.lines.forEach(function (L) {
+      if (!L.seq || L.seq.length <= hist.length) return;
+      for (var i = 0; i < hist.length; i++) if (L.seq[i] !== hist[i]) return;
+      var nxt = L.seq[hist.length];
+      if (!nxt) return;
+      if (!best || L.n > best.n) best = { san: nxt, n: L.n };
+    });
+    if (!best) return null;
+    try {
+      var c = new Chess(pg.fen());
+      var mv = c.move(best.san);
+      if (!mv) return null;
+      return { from: mv.from, to: mv.to, promotion: mv.promotion || 'q' };
+    } catch (e) { return null; }
+  }
+
+  function styleWeight(fen, uci, rank) {
+    var aggr = profile ? profile.aggr : 0.5;
+    var trade = profile ? profile.trade : 0.5;
+    var rating = profile && profile.rating ? profile.rating : 1400;
+    var decay = [1, 0.55, 0.4, 0.28, 0.18];
+    var strong = clamp01((rating - 800) / 1400);
+    var base = decay[Math.min(4, rank)] * (1 - 0.45 * strong) + (rank === 0 ? 0.45 * strong : 0);
+    var w = Math.max(0.02, base);
+    try {
+      var c = new Chess(fen);
+      var mv = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || 'q' });
+      if (!mv) return w;
+      var isCap = mv.flags.indexOf('c') >= 0;
+      var isCheck = mv.san.indexOf('+') >= 0 || mv.san.indexOf('#') >= 0;
+      var toF = mv.to.charAt(0), toR = parseInt(mv.to.charAt(1), 10);
+      var white = (fen.split(' ')[1] === 'w');
+      var isKs = (toF >= 'f' && toF <= 'h') && (white ? toR >= 5 : toR <= 4);
+      if (isCap) w *= (0.55 + 1.9 * trade);
+      else w *= (0.75 + 0.6 * (1 - trade));
+      if (isCheck) w *= (0.75 + 1.5 * aggr);
+      if (isKs) w *= (0.8 + 1.6 * aggr);
+      var moveNo = parseInt(fen.split(' ')[5], 10) || 1;
+      if (mv.piece === 'q' && moveNo < 6) w *= (0.6 + 0.8 * aggr);
+    } catch (e) { }
+    return w;
+  }
+
+  function blunderChance() {
+    var r = (profile && profile.rating) ? profile.rating : 1200;
+    return clamp01((1200 - r) / 1200) * 0.35;
+  }
+
+  function styleBotMove(cb) {
+    var bm = bookMove();
+    if (bm) { cb(bm.from, bm.to, bm.promotion); return; }
+    var fen = pg.fen();
+    evalQ(fen, 9, 5).then(function (e) {
+      var lines = (e && e.lines) ? e.lines.slice().sort(function (a, b) { return a.idx - b.idx; }) : [];
+      if (!lines.length || !lines[0].move) { cb(null); return; }
+      var cands = [];
+      lines.forEach(function (L, rank) {
+        if (!L.move || L.move.length < 4) return;
+        cands.push({ uci: L.move, w: styleWeight(fen, L.move, rank) });
+      });
+      if (!cands.length) { var u = lines[0].move; cb(u.slice(0, 2), u.slice(2, 4), u[4] || 'q'); return; }
+      // weaker players: sometimes just play a random legal move (keeps the bot near their level)
+      if (Math.random() < blunderChance()) {
+        var legal = [];
+        try { legal = pg.moves({ verbose: true }); } catch (e) { legal = []; }
+        if (legal.length) {
+          var rm = legal[Math.floor(Math.random() * legal.length)];
+          cb(rm.from, rm.to, rm.promotion || 'q');
+          return;
+        }
+      }
+      var tot = 0;
+      cands.forEach(function (c) { tot += c.w; });
+      var r = Math.random() * tot, acc = 0, pick = cands[0];
+      for (var i = 0; i < cands.length; i++) { acc += cands[i].w; if (r <= acc) { pick = cands[i]; break; } }
+      cb(pick.uci.slice(0, 2), pick.uci.slice(2, 4), pick.uci[4] || 'q');
+    }, function () { cb(null); });
+  }
+
+  if ($('style-fetch')) $('style-fetch').onclick = doStyleFetch;
+  if ($('style-clear')) $('style-clear').onclick = function () { clearStyle(false); };
+  if ($('set-clear-style')) $('set-clear-style').onclick = function () { clearStyle(false); };
+  if ($('set-clear-all')) $('set-clear-all').onclick = function () { clearStyle(true); };
+  if ($('style-goban')) $('style-goban').onclick = function () { setMode('style'); setTab('play'); };
+  if ($('style-play-side')) {
+    $('style-play-side').textContent = userSide === 'w' ? 'ألعب أبيض' : 'ألعب أسود';
+    $('style-play-side').onclick = function () {
+      userSide = userSide === 'w' ? 'b' : 'w';
+      lsSet('chessra.side', userSide);
+      this.textContent = userSide === 'w' ? 'ألعب أبيض' : 'ألعب أسود';
+      flip = (userSide === 'b');
+      newGame();
+    };
+  }
+  if ($('opt-arrow-off')) {
+    $('opt-arrow-off').checked = arrowOffBot;
+    $('opt-arrow-off').onchange = function () {
+      arrowOffBot = this.checked;
+      lsSet('chessra.arrowoff', arrowOffBot ? '1' : '0');
+      renderArrow();
+    };
+  }
+  if ($('opt-hint')) {
+    $('opt-hint').checked = arrowOn;
+    $('opt-hint').onchange = function () { setHint(this.checked); };
+  }
+  if ($('app-ver')) {
+    var vv = '';
+    try { if (window.ChessApp && window.ChessApp.version) vv = ' · ' + window.ChessApp.version(); } catch (e) { }
+    $('app-ver').textContent = 'الإصدار 1.3' + vv;
+  }
+
   setHint(arrowOn);
   setAnim(animOn);
   if ($('mode-friend')) { $('mode-friend').classList.toggle('on', !vsEngine); $('mode-engine').classList.toggle('on', vsEngine); }
   if ($('engrow')) $('engrow').classList.toggle('hide', !vsEngine);
   if (vsEngine) applyLevel();
   renderSaved();
+  renderStyle();
   renderBoard();
   renderPlay();
   evalCurrent();
