@@ -1480,8 +1480,16 @@
     if (!pgnStr) return;
     $('pgn').value = pgnStr;
     setTab('analysis');
-    cancelled = true;
-    setTimeout(function () { start(pgnStr); }, 90);
+    var tries = 0;
+    (function go() {
+      if (running) {
+        cancelled = true;
+        if (++tries > 60) return;
+        setTimeout(go, 150);
+        return;
+      }
+      start(pgnStr);
+    })();
   }
   if ($('btn-analyze')) {
     $('btn-analyze').onclick = function () {
